@@ -346,6 +346,18 @@ export const ReportStrategy: React.FC<ReportStrategyProps> = ({
           <StrategyItem key={item.label} {...item} />
         ))}
       </div>
+      {strategy.analysisStrategies && strategy.analysisStrategies.length > 0 && (
+        <section aria-label={text.analysisStrategies} className="mt-3">
+          <h3 className="mb-2 text-xs font-semibold text-[var(--text-muted-text)]">{text.analysisStrategies}</h3>
+          <ul className="flex flex-wrap gap-2">
+            {strategy.analysisStrategies.map((name) => (
+              <li key={name} className="rounded-full border border-[var(--border-subtle)] px-3 py-1 text-sm text-[var(--text-secondary)]">
+                {name}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </Card>
   );
 };

@@ -393,7 +393,11 @@ def build_analysis_report_payload(
             "secondary_buy": stringify_report_strategy_value(strategy_data.get("secondary_buy")),
             "stop_loss": stringify_report_strategy_value(strategy_data.get("stop_loss")),
             "take_profit": stringify_report_strategy_value(strategy_data.get("take_profit")),
+            "analysis_strategies": None,
         }
+        from src.services.analysis_service import analysis_strategy_names
+
+        strategy["analysis_strategies"] = analysis_strategy_names(ctx_dict.get("skills"))
 
     extracted_fundamental = extract_fundamental_detail_fields(
         context_snapshot=context_snapshot,

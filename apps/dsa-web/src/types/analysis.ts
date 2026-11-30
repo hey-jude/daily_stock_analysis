@@ -124,6 +124,7 @@ export interface ReportStrategy {
   secondaryBuy?: string;
   stopLoss?: string;
   takeProfit?: string;
+  analysisStrategies?: string[];
 }
 
 export interface RelatedBoard {

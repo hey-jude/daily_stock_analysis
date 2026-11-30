@@ -1,38 +1,38 @@
-# One Yang Three Yin Strategy / 一阳夹三阴
-# K-line pattern: bullish → 3 small bearish → bullish. Consolidation end signal.
+# 양봉 하나가 음봉 셋을 감싸는 전략
+# 캔들 패턴: 양봉 → 작은 음봉 3개 → 양봉. 횡보 종료 신호입니다.
 
 name: one_yang_three_yin
-display_name: 一阳夹三阴
-description: 检测一阳夹三阴K线整理形态，趋势延续入场信号。
+display_name: 양봉 하나가 음봉 셋을 감싸는 패턴
+description: 양봉 하나가 음봉 세 개를 감싸는 캔들 조정 패턴을 탐지해 추세 지속 진입 신호를 찾습니다.
 category: pattern
 core_rules: [2, 4]
 required_tools:
   - get_daily_history
   - analyze_trend
-aliases: [一阳穿三阴, 一阳夹三阴]
+aliases: [一阳穿三阴, 一阳夹三阴, 양봉 하나가 음봉 셋을 감싸는 패턴]
 default_priority: 110
 market_regimes: [trending_up, sideways]
 
 instructions: |
-  **一阳夹三阴（One Yang Three Yin Strategy）**
+  **양봉 하나가 음봉 셋을 감싸는 전략**
 
-  形态定义（最近 5 个交易日）：
+  패턴 정의(최근 5거래일):
 
-  1. **第1日**：大阳线（收盘价 > 开盘价，实体 > 股价的 2%）。
-  2. **第2-4日**：连续三根阴线或小K线：
-     - 每根K线最低价不跌破第1日开盘价。
-     - 成交量应逐步萎缩（量比 < 0.8）。
-     - 三根K线应收在第1日实体范围内。
-  3. **第5日**：又一根阳线，收盘价突破第1日收盘价。
+  1. **1일 차**: 장대 양봉(종가 > 시가, 몸통 > 주가의 2%).
+  2. **2~4일 차**: 음봉 또는 작은 캔들 세 개가 연속해서 나타납니다.
+     - 각 캔들의 저가는 1일 차 시가를 하향 이탈하지 않습니다.
+     - 거래량은 점차 감소해야 합니다(거래량 비율 < 0.8).
+     - 세 캔들의 종가는 1일 차 캔들 몸통 범위 안에 있어야 합니다.
+  3. **5일 차**: 양봉이 다시 나타나고 종가가 1일 차 종가를 돌파합니다.
 
-  如何使用工具评估：
+  도구를 활용한 평가 방법:
 
-  1. 使用 `get_daily_history` 获取最近 10 日数据。
-  2. 检查最后 5 根K线是否符合上述形态。
-  3. 使用 `analyze_trend` 确认多头排列（关联理念2：趋势交易，MA5 > MA10 > MA20）。
+  1. `get_daily_history`로 최근 10일 데이터를 가져옵니다.
+  2. 마지막 5개 캔들이 위 패턴에 해당하는지 확인합니다.
+  3. `analyze_trend`로 상승 정배열인지 확인합니다(핵심 원칙 2: 추세 매매, MA5 > MA10 > MA20).
 
-  评分调整：
-  - 形态成立 + 趋势看多：sentiment_score +15
-  - 形态成立但趋势不明：sentiment_score +5
-  - 在 `pattern_analysis` 和 `buy_reason` 中注明"一阳夹三阴"。
-  - 理想买点设在第5日收盘价附近，止损设在第1日开盘价下方。
+  점수 조정:
+  - 패턴 성립 + 상승 추세: sentiment_score +15
+  - 패턴은 성립했으나 추세가 불분명: sentiment_score +5
+  - `pattern_analysis`와 `buy_reason`에 "양봉 하나가 음봉 셋을 감싸는 패턴"이라고 명시합니다.
+  - 이상적인 매수 지점은 5일 차 종가 부근, 손절가는 1일 차 시가 아래로 설정합니다.

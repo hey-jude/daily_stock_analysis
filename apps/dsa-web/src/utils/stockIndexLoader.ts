@@ -89,6 +89,7 @@ function unpackTuples(tuples: StockIndexTuple[]): StockIndexItem[] {
     canonicalCode: tuple[INDEX_FIELD.CANONICAL_CODE],
     displayCode: tuple[INDEX_FIELD.DISPLAY_CODE],
     nameZh: tuple[INDEX_FIELD.NAME_ZH],
+    nameEn: tuple[INDEX_FIELD.NAME_EN],
     pinyinFull: tuple[INDEX_FIELD.PINYIN_FULL],
     pinyinAbbr: tuple[INDEX_FIELD.PINYIN_ABBR],
     aliases: tuple[INDEX_FIELD.ALIASES],
@@ -105,18 +106,22 @@ function unpackTuples(tuples: StockIndexTuple[]): StockIndexItem[] {
  * For reducing index file size
  */
 export function compressIndex(items: StockIndexItem[]): StockIndexTuple[] {
-  return items.map(item => [
-    item.canonicalCode,
-    item.displayCode,
-    item.nameZh,
-    item.pinyinFull,
-    item.pinyinAbbr,
-    item.aliases || [],
-    item.market,
-    item.assetType,
-    item.active,
-    item.popularity,
-  ]);
+  return items.map(item => {
+    const tuple: StockIndexTuple = [
+      item.canonicalCode,
+      item.displayCode,
+      item.nameZh,
+      item.pinyinFull,
+      item.pinyinAbbr,
+      item.aliases || [],
+      item.market,
+      item.assetType,
+      item.active,
+      item.popularity,
+    ];
+    if (item.nameEn) tuple[INDEX_FIELD.NAME_EN] = item.nameEn;
+    return tuple;
+  });
 }
 
 /**

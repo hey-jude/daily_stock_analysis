@@ -73,25 +73,28 @@ STOCK_NAME_MAP = {
     "688256": "寒武纪",
     "688981": "中芯国际",
     # === US stocks ===
-    "AAPL": "苹果",
-    "TSLA": "特斯拉",
-    "MSFT": "微软",
-    "GOOGL": "谷歌A",
-    "GOOG": "谷歌C",
-    "AMZN": "亚马逊",
-    "NVDA": "英伟达",
+    "AAPL": "애플",
+    "TSLA": "테슬라",
+    "MSFT": "마이크로소프트",
+    "GOOGL": "알파벳 A",
+    "GOOG": "알파벳 C",
+    "AMZN": "아마존",
+    "NVDA": "엔비디아",
     "META": "Meta",
     "AMD": "AMD",
-    "INTC": "英特尔",
-    "BABA": "阿里巴巴",
-    "PDD": "拼多多",
-    "JD": "京东",
-    "BIDU": "百度",
-    "NIO": "蔚来",
-    "XPEV": "小鹏汽车",
-    "LI": "理想汽车",
+    "INTC": "인텔",
+    "BABA": "알리바바그룹홀딩",
+    "PDD": "핀둬둬",
+    "JD": "징둥닷컴",
+    "BIDU": "바이두",
+    "NIO": "니오",
+    "XPEV": "샤오펑",
+    "LI": "리샹자동차",
     "COIN": "Coinbase",
     "MSTR": "MicroStrategy",
+    "ANT": "앤트로픽",
+    "SPCX": "스페이스X",
+    "SKHY": "SK하이닉스",
     # === HK stocks (5-digit) ===
     "00700": "腾讯控股",
     "03690": "美团",
@@ -107,6 +110,27 @@ STOCK_NAME_MAP = {
     "01299": "友邦保险",
     "00941": "中国移动",
     "00883": "中国海洋石油",
+}
+
+STOCK_NAME_ALIASES = {
+    "AAPL": ("苹果",),
+    "TSLA": ("特斯拉",),
+    "MSFT": ("微软",),
+    "GOOGL": ("谷歌A",),
+    "GOOG": ("谷歌C",),
+    "AMZN": ("亚马逊",),
+    "NVDA": ("英伟达",),
+    "INTC": ("英特尔",),
+    "BABA": ("阿里巴巴",),
+    "PDD": ("拼多多",),
+    "JD": ("京东",),
+    "BIDU": ("百度",),
+    "NIO": ("蔚来",),
+    "XPEV": ("小鹏汽车",),
+    "LI": ("理想汽车",),
+    "ANT": ("Anthropic", "앤트로픽", "ANTHROPIC, PBC"),
+    "SPCX": ("SpaceX", "스페이스X", "SPACE EXPLORATION TECHNOLOGIES CORP"),
+    "SKHY": ("SK hynix", "SK hynix Inc.", "SK하이닉스", "SK HYNIX INC. ADR"),
 }
 
 
@@ -158,6 +182,9 @@ STOCK_ENGLISH_NAME_MAP: Dict[str, Tuple[str, ...]] = {
     "LI": ("Li Auto Inc.", "Li Auto"),
     "COIN": ("Coinbase Global, Inc.", "Coinbase"),
     "MSTR": ("MicroStrategy Incorporated", "MicroStrategy"),
+    "ANT": ("Anthropic, PBC", "Anthropic"),
+    "SPCX": ("Space Exploration Technologies Corp.", "SpaceX"),
+    "SKHY": ("SK hynix Inc.", "SK hynix"),
     # === HK stocks (5-digit) ===
     "00700": ("Tencent Holdings", "Tencent"),
     "03690": ("Meituan",),
@@ -304,7 +331,7 @@ def foreign_stock_english_aliases(stock_code: str, stock_name: str) -> Tuple[str
     raw_name = (stock_name or "").strip()
     if not raw_name:
         return ()
-    # If the supplied name is already English (no CJK), no alias is needed.
+    # If the supplied name is already English (no localized script), no alias is needed.
     if not _CONTAINS_CJK_RE.search(raw_name):
         return ()
     canonical = canonicalize_foreign_stock_code(stock_code)

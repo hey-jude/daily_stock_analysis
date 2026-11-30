@@ -11,6 +11,11 @@ import type { StockIndexItem, StockSuggestion } from '../types/stockIndex';
 import { normalizeQuery } from './normalizeQuery';
 import { MATCH_SCORE, SEARCH_CONFIG } from './stockIndexFields';
 
+export function getKoreanStockName(item: StockIndexItem): string | undefined {
+  if (item.market !== 'KR') return undefined;
+  return [item.nameZh, ...(item.aliases ?? [])].find((name) => /[가-힣]/.test(name))?.trim();
+}
+
 export interface SearchOptions {
   /** Limit on number of results to return */
   limit?: number;
@@ -64,6 +69,8 @@ export function searchStocks(
     canonicalCode: s.item.canonicalCode,
     displayCode: s.item.displayCode,
     nameZh: s.item.nameZh,
+    nameEn: s.item.nameEn,
+    nameKo: getKoreanStockName(s.item),
     market: s.item.market,
     matchType: determineMatchType(s.score),
     matchField: determineMatchField(normalizedQuery, s.item),

@@ -66,6 +66,35 @@ class TestStockIndexLoader(unittest.TestCase):
                 self.assertEqual(stock_index_loader.get_index_stock_name("700.HK"), "腾讯控股")
                 self.assertEqual(stock_index_loader.get_index_stock_name("aapl"), "苹果")
 
+    def test_bundled_us_index_contains_requested_adr_rows_without_losing_existing_rows(self):
+        bundled = Path(__file__).resolve().parents[1] / "apps/dsa-web/public/stocks.index.json"
+        rows = json.loads(bundled.read_text(encoding="utf-8"))
+        by_code = {row[0]: row for row in rows}
+
+        self.assertEqual(by_code["ANT"], [
+            "ANT", "ANT", "ANTHROPIC, PBC", "ANTHROPIC, PBC", "ANTHROPIC, PBC",
+            ["Anthropic", "앤트로픽"], "US", "stock", True, 100,
+        ])
+        self.assertEqual(by_code["SKHY"], [
+            "SKHY", "SKHY", "SK HYNIX INC. ADR", "SK HYNIX INC. ADR", "SK HYNIX INC. ADR",
+            ["SK hynix Inc.", "SK하이닉스"], "US", "stock", True, 100,
+        ])
+        self.assertEqual(by_code["SPCX"], [
+            "SPCX", "SPCX", "SPACE EXPLORATION TECHNOLOGIES CORP",
+            "SPACE EXPLORATION TECHNOLOGIES CORP", "SPACE EXPLORATION TECHNOLOGIES CORP",
+            ["SpaceX", "스페이스X"], "US", "stock", True, 100,
+        ])
+        self.assertEqual(len(rows), 31713)
+        self.assertEqual(by_code["AAPL"][2], "APPLE")
+        self.assertEqual(by_code["000001.SZ"][2], "平安银行")
+        self.assertEqual(by_code["000660.KS"][10], "SK hynix Inc.")
+
+    def test_recent_us_names_resolve_through_shared_aliases(self):
+        from src.data.stock_mapping import STOCK_NAME_ALIASES
+
+        for code, aliases in STOCK_NAME_ALIASES.items():
+            self.assertTrue(aliases, code)
+
     def test_default_candidate_paths_prefer_remote_cache(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             remote_cache = Path(temp_dir) / "data" / "cache" / "stocks.index.json"

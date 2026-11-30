@@ -7,7 +7,7 @@ import unittest
 
 import pandas as pd
 
-from data_provider.base import DataFetcherManager, normalize_stock_code
+from data_provider.base import DataFetchError, DataFetcherManager, normalize_stock_code
 from data_provider.baostock_fetcher import BaostockFetcher
 from data_provider.pytdx_fetcher import PytdxFetcher
 from data_provider.tushare_fetcher import TushareFetcher
@@ -71,6 +71,13 @@ class TestBaostockAShareCodeConversion(unittest.TestCase):
         self.assertEqual(fetcher._convert_stock_code("SZ600519"), "sz.600519")
         self.assertEqual(fetcher._convert_stock_code("SZ.600519"), "sz.600519")
         self.assertEqual(fetcher._convert_stock_code("ss.600519"), "sh.600519")
+
+    def test_korean_suffix_codes_are_rejected_instead_of_defaulting_to_shenzhen(self) -> None:
+        fetcher = BaostockFetcher()
+
+        for code in ("441800.KS", "005930.KS", "247540.KQ"):
+            with self.subTest(code=code), self.assertRaises(DataFetchError):
+                fetcher._convert_stock_code(code)
 
 
 class TestPytdxAShareCodeConversion(unittest.TestCase):

@@ -177,7 +177,6 @@ class TestResolveNameToCode:
         assert resolve_name_to_code(None) is None  # type: ignore
 
     def test_ambiguous_name_returns_none(self):
-        # "阿里巴巴" maps to both BABA and 09988 in STOCK_NAME_MAP
         assert resolve_name_to_code("阿里巴巴") is None
 
     @patch("src.services.name_to_code_resolver._get_akshare_name_to_code")
@@ -242,10 +241,9 @@ class TestResolverNameToCodeList:
 
     @pytest.mark.usefixtures("clean_db")
     def test_exact_match_cross_market_sorted(self):
-        # 阿里巴巴 in STOCK_NAME_MAP: BABA (us) + 09988 (hk) → hk before us
+        # The Chinese display name now identifies only the HK listing.
         assert resolver_name_to_code_list("阿里巴巴") == [
             Stock("09988", "阿里巴巴", "hk"),
-            Stock("BABA", "阿里巴巴", "us"),
         ]
 
     @pytest.mark.usefixtures("clean_db")
@@ -342,8 +340,51 @@ class TestCompactLookupInputs:
 
 class TestUSStockCodeMatch:
     def test_known_ticker(self):
-        assert US_stock_code_match("AAPL") == [Stock("AAPL", "苹果", "us")]
-        assert US_stock_code_match("aapl") == [Stock("AAPL", "苹果", "us")]
+        assert US_stock_code_match("AAPL") == [Stock("AAPL", "애플", "us")]
+        assert US_stock_code_match("aapl") == [Stock("AAPL", "애플", "us")]
+
+    @pytest.mark.parametrize("code,name", [
+        ("AAPL", "애플"), ("TSLA", "테슬라"), ("MSFT", "마이크로소프트"),
+        ("GOOGL", "알파벳 A"), ("GOOG", "알파벳 C"), ("AMZN", "아마존"),
+        ("NVDA", "엔비디아"), ("INTC", "인텔"), ("BABA", "알리바바그룹홀딩"),
+        ("PDD", "핀둬둬"), ("JD", "징둥닷컴"), ("BIDU", "바이두"),
+        ("NIO", "니오"), ("XPEV", "샤오펑"), ("LI", "리샹자동차"),
+        ("ANT", "앤트로픽"), ("SPCX", "스페이스X"), ("SKHY", "SK하이닉스"),
+    ])
+    def test_us_stock_map_uses_korean_names_and_keeps_distinct_tickers(self, code, name):
+        assert STOCK_NAME_MAP[code] == name
+        assert US_stock_code_match(code) == [Stock(code, ntc._normalize_stock_name(name), "us")]
+
+    def test_alphabet_share_classes_have_distinct_names(self):
+        assert STOCK_NAME_MAP["GOOGL"] != STOCK_NAME_MAP["GOOG"]
+
+    def test_alibaba_market_names_are_unambiguous(self):
+        assert STOCK_NAME_MAP["BABA"] != STOCK_NAME_MAP["09988"]
+        assert resolve_name_to_code("알리바바그룹홀딩") == "BABA"
+        assert resolve_name_to_code("阿里巴巴") is None
+
+    @pytest.mark.usefixtures("clean_db")
+    def test_legacy_chinese_us_names_resolve_without_hiding_market_ambiguity(self):
+        assert resolve_name_to_code("苹果") == "AAPL"
+        assert resolve_name_to_code("特斯拉") == "TSLA"
+        assert resolve_name_to_code("京东") == "JD"
+        assert resolver_name_to_code_list("阿里巴巴") == [
+            Stock("09988", "阿里巴巴", "hk"),
+        ]
+
+    @pytest.mark.parametrize("code,name", [
+        ("ANT", "앤트로픽"), ("SPCX", "스페이스X"), ("SKHY", "SK하이닉스"),
+    ])
+    def test_recent_us_tickers_and_names(self, code, name):
+        assert US_stock_code_match(code) == [Stock(code, name, "us")]
+        assert resolve_name_to_code(name) == code
+
+    @pytest.mark.parametrize("name,code", [
+        ("앤트로픽", "ANT"), ("스페이스X", "SPCX"), ("SK하이닉스", "SKHY"),
+        ("애플", "AAPL"), ("테슬라", "TSLA"), ("알리바바그룹홀딩", "BABA"),
+    ])
+    def test_korean_company_aliases(self, name, code):
+        assert resolve_name_to_code(name) == code
 
     def test_unknown_word_returns_empty(self):
         assert US_stock_code_match("HELLO") == []  # ordinary English word
@@ -896,4 +937,3 @@ class TestFetchAkshareDfWiring:
         assert captured["timeout"] == ntc._AKSHARE_FETCH_TIMEOUT
         assert captured["call_name"] == "stock_info_a_code_name"
         assert list(df["name"]) == ["浦发银行"]
-

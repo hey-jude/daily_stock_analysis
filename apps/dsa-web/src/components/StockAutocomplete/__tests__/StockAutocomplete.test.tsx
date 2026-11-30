@@ -600,6 +600,52 @@ describe('StockAutocomplete', () => {
       expect(screen.getByText('000660.KS')).toBeInTheDocument();
     });
 
+    it.each([
+      ['SK하이닉스', 'SK hynix Inc.', 'SK하이닉스'],
+      [undefined, 'SK hynix Inc.', 'SK hynix Inc.'],
+      [undefined, undefined, '000660.KS'],
+    ])(
+      'uses the expected KR display name with Korean name %s and English name %s', (nameKo, nameEn, expected) => {
+        autocompleteHookImpl = () => ({
+          query: '',
+          setQuery: vi.fn(),
+          suggestions: [{ ...krSuggestion, nameZh: 'SK海力士', nameKo, nameEn }],
+          isOpen: true,
+          highlightedIndex: -1,
+          setHighlightedIndex: vi.fn(),
+          highlightPrevious: vi.fn(),
+          highlightNext: vi.fn(),
+          handleSelect: vi.fn(),
+          close: vi.fn(),
+          reset: vi.fn(),
+          isComposing: false,
+          setIsComposing: vi.fn(),
+          runtimeFallback: false,
+          error: null,
+        });
+
+        render(
+          <StockAutocomplete
+            koreanUi
+            value="000660"
+            onChange={mockOnChange}
+            onSubmit={mockOnSubmit}
+          />
+        );
+
+        const input = screen.getByDisplayValue('000660');
+        fireEvent.focus(input);
+
+        expect(input).not.toHaveAttribute('data-autocomplete-mode', 'fallback');
+        expect(screen.queryByText('SK海力士')).not.toBeInTheDocument();
+        expect(screen.getByText('한국 주식')).toBeInTheDocument();
+        expect(screen.getByText('부분 일치')).toBeInTheDocument();
+        fireEvent.click(screen.getByText(expected));
+        expect(mockOnSubmit).toHaveBeenCalledWith('000660.KS', expected, 'autocomplete', {
+          market: 'KR', displayCode: '000660.KS',
+        });
+    });
+
     it('renders KR and JP market badges in the suggestion list', () => {
       autocompleteHookImpl = () => ({
         query: '',

@@ -45,6 +45,8 @@ export interface StockSuggestion {
   displayCode: string;
   /** Chinese name */
   nameZh: string;
+  nameEn?: string;
+  nameKo?: string;
   /** Market */
   market: Market;
   /** Match type */
@@ -69,6 +71,7 @@ export type StockIndexTuple = [
   AssetType,
   boolean, // active
   number | undefined, // popularity
+  string?, // nameEn
 ];
 
 /**

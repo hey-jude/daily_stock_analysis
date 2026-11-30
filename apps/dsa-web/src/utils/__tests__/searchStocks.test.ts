@@ -85,7 +85,7 @@ const mockIndex: StockIndexItem[] = [
     nameZh: "三星电子",
     pinyinFull: "sanxingdianzi",
     pinyinAbbr: "sxdz",
-    aliases: ["Samsung", "Samsung Electronics", "三星"],
+    aliases: ["Samsung", "Samsung Electronics", "三星", "삼성전자"],
     market: "KR",
     assetType: "stock",
     active: true,
@@ -280,6 +280,7 @@ describe('searchStocks', () => {
     expect(results).toHaveLength(1);
     expect(results[0].canonicalCode).toBe('005930.KS');
     expect(results[0].market).toBe('KR');
+    expect(results[0].nameKo).toBe('삼성전자');
   });
 
   test('韩股 KOSDAQ Yahoo 后缀代码匹配', () => {

@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
-from src.data.stock_mapping import STOCK_NAME_MAP
+from src.data.stock_mapping import STOCK_NAME_ALIASES, STOCK_NAME_MAP
 from src.services.stock_code_utils import is_code_like, normalize_code
 
 logger = logging.getLogger(__name__)
@@ -142,6 +142,10 @@ def _build_local_name_indexes(code_to_name: Dict[str, str]) -> Tuple[Dict[str, s
         if not normalized_name:
             continue
         name_to_codes.setdefault(normalized_name, set()).add(code)
+    if code_to_name is STOCK_NAME_MAP:
+        for code, aliases in STOCK_NAME_ALIASES.items():
+            for alias in aliases:
+                name_to_codes.setdefault(_normalize_stock_name(alias), set()).add(code)
 
     unique_names = {
         name: next(iter(codes))

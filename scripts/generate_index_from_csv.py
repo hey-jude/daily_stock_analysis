@@ -421,6 +421,7 @@ def parse_stock_row(row: Dict[str, str], preferred_market: Optional[str] = None)
         'name': name,
         'market': market,
         'aliases': parse_aliases(row),
+        'name_en': row.get('enname', '').strip() if market == 'KR' else '',
     }
 
 
@@ -578,10 +579,18 @@ def build_stock_index(stocks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             if alias != name and alias not in aliases:
                 aliases.append(alias)
 
+        aliases.extend({
+            'ANT': ['Anthropic', '앤트로픽'],
+            'SPCX': ['SpaceX', '스페이스X'],
+            'SKHY': ['SK hynix Inc.', 'SK하이닉스'],
+        }.get(symbol.upper(), []))
+        aliases = list(dict.fromkeys(aliases))
+
         index.append({
             "canonicalCode": ts_code,    # Example: 000001.SZ, AAPL
             "displayCode": symbol,       # Example: 000001, AAPL
             "nameZh": name,
+            "nameEn": stock.get("name_en"),
             "pinyinFull": pinyin_full,
             "pinyinAbbr": pinyin_abbr,
             "aliases": aliases,
@@ -617,6 +626,7 @@ def compress_index(index: List[Dict[str, Any]]) -> List[List]:
             item["assetType"],
             item["active"],
             item.get("popularity", 0),
+            *([item["nameEn"]] if item.get("nameEn") else []),
         ])
     return compressed
 

@@ -44,6 +44,7 @@ from .base import (
     is_bse_code,
     normalize_stock_code,
     _is_hk_market,
+    _is_kr_market,
 )
 from src.core.stock_execution_context import (
     get_current_stock_cancellation,
@@ -727,6 +728,12 @@ class BaostockFetcher(BaseFetcher):
         # HK stocks are not supported by Baostock
         if _is_hk_market(raw_code):
             raise DataFetchError(f"BaostockFetcher 不支持港股 {raw_code}，请使用 AkshareFetcher")
+
+        # KR stocks (.KS/.KQ) are not supported by Baostock
+        if _is_kr_market(raw_code):
+            raise DataFetchError(
+                f"BaostockFetcher 不支持韩国市场 {raw_code}，请使用 YfinanceFetcher"
+            )
 
         # 保留既有小写 baostock 格式输入的内部容错，但用户配置仍推荐 6 位裸代码。
         if raw_code.startswith(('sh.', 'sz.')):

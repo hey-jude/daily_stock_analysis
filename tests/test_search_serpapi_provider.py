@@ -15,7 +15,7 @@ if "newspaper" not in sys.modules:
     mock_np.Config = MagicMock()
     sys.modules["newspaper"] = mock_np
 
-from src.search_service import SerpAPISearchProvider
+from src.search_service import SearchService, SerpAPISearchProvider
 
 
 class _FakeGoogleSearch:
@@ -48,6 +48,11 @@ class TestSerpAPISearchProvider(unittest.TestCase):
         _FakeGoogleSearch.response_payload = payload
         return patch.dict(sys.modules, {"serpapi": _fake_serpapi_module()})
 
+    def test_serpapi_configuration_log_is_korean(self) -> None:
+        with patch("src.search_service.logger.info") as mock_info:
+            SearchService(serpapi_keys=["key-1"])
+        self.assertTrue(any("SerpAPI 검색 설정 완료" in str(call) for call in mock_info.call_args_list))
+
     def test_provider_skips_body_fetch_when_snippet_is_sufficient(self) -> None:
         provider = SerpAPISearchProvider(["dummy_key"])
         long_snippet = "这是一段已经足够长的摘要。 " * 12
@@ -73,6 +78,20 @@ class TestSerpAPISearchProvider(unittest.TestCase):
         self.assertEqual(resp.results[0].published_date, "2026-03-20")
         mock_fetch.assert_not_called()
         self.assertEqual(_FakeGoogleSearch.init_params[0]["num"], 3)
+
+    def test_provider_uses_report_language_for_google_locale(self) -> None:
+        for language, expected in (
+            ("zh", ("google.com.hk", "zh-cn", "cn")),
+            ("en", ("google.com", "en", "us")),
+            ("ko", ("google.co.kr", "ko", "kr")),
+        ):
+            with self.subTest(language=language), self._patch_serpapi({"organic_results": []}):
+                SerpAPISearchProvider(["dummy_key"], report_language=language).search("query")
+            params = _FakeGoogleSearch.init_params[0]
+            self.assertEqual(
+                (params["google_domain"], params["hl"], params["gl"]),
+                expected,
+            )
 
     def test_provider_uses_rich_snippet_extensions_without_fetching(self) -> None:
         provider = SerpAPISearchProvider(["dummy_key"])

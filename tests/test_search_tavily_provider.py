@@ -154,6 +154,45 @@ class TestTavilySearchProvider(unittest.TestCase):
                 self.assertEqual(resp.results[0].published_date, expected_date)
                 self.assertEqual(_FakeTavilyClient.search_calls[0]["topic"], "news")
 
+    def test_korean_stock_search_sends_bilingual_names_and_korean_keywords(self) -> None:
+        with self._patch_tavily({"results": []}):
+            service = SearchService(
+                tavily_keys=["dummy_key"],
+                searxng_public_instances_enabled=False,
+            )
+            service.search_stock_news("005930.KS", "SamsungElec")
+            service.search_stock_news("005930.KS", "삼성전자", focus_keywords=["custom query"])
+            service.search_stock_events("005930.KS", "삼성전자")
+            service.search_comprehensive_intel("247540.KQ", "에코프로비엠", max_searches=6)
+
+        queries = [call["query"] for call in _FakeTavilyClient.search_calls]
+        self.assertEqual(queries, [
+            "삼성전자 Samsung Electronics Co. Ltd. 005930.KS 최신 뉴스 주요 사건",
+            "custom query",
+            "삼성전자 Samsung Electronics Co. Ltd. (실적 발표 OR 지분 매각 공시 OR 분기 실적)",
+            "에코프로비엠 Ecopro BM Co. Ltd. 247540.KQ 최신 뉴스 주요 사건",
+            "에코프로비엠 Ecopro BM Co. Ltd. 증권사 리포트 목표주가 투자의견",
+            "에코프로비엠 Ecopro BM Co. Ltd. 지분 매각 제재 위반 소송 악재",
+            "에코프로비엠 Ecopro BM Co. Ltd. 247540.KQ 주요 공시 DART KRX",
+            "에코프로비엠 Ecopro BM Co. Ltd. 실적 전망 매출 영업이익 순이익",
+            "에코프로비엠 Ecopro BM Co. Ltd. 업종 전망 경쟁사 시장점유율",
+        ])
+
+    def test_korean_stock_search_log_uses_korean_display_name(self) -> None:
+        with self._patch_tavily({"results": []}), patch(
+            "src.search_service.get_korean_stock_search_names",
+            return_value=("SK하이닉스", "SK hynix Inc."),
+        ):
+            service = SearchService(
+                tavily_keys=["dummy_key"],
+                searxng_public_instances_enabled=False,
+            )
+            with self.assertLogs("src.search_service", level="INFO") as captured:
+                service.search_stock_news("000660.KS", "SK海力士")
+
+        self.assertIn("SK하이닉스(000660.KS)", captured.output[0])
+        self.assertIn("SK하이닉스 SK hynix Inc. 000660.KS 최신 뉴스 주요 사건", captured.output[0])
+
     def test_search_stock_events_does_not_force_news_topic(self) -> None:
         with self._patch_tavily(
             {

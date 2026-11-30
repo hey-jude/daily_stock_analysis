@@ -51,6 +51,7 @@ class TestMarketReviewRuntimeCompatibility(unittest.TestCase):
             searxng_public_instances_enabled=True,
             news_max_age_days=3,
             news_strategy_profile="short",
+            report_language="ko",
             has_search_capability_enabled=lambda: False,
             generation_backend="litellm",
             generation_fallback_backend="litellm",
@@ -89,6 +90,7 @@ class TestMarketReviewRuntimeCompatibility(unittest.TestCase):
         self.assertFalse(
             search_cls.call_args.kwargs["searxng_public_instances_enabled"]
         )
+        self.assertEqual(search_cls.call_args.kwargs["report_language"], "ko")
         self.assertIs(runtime_notifier, notifier)
         self.assertIsNone(runtime_analyzer)
         self.assertIs(runtime_search, search_service)

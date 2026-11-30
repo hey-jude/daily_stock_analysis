@@ -30,6 +30,8 @@ describe('SuggestionsList localization', () => {
     render(
       <SuggestionsList
         suggestions={buildSuggestions()}
+        getDisplayName={(suggestion) => suggestion.nameZh}
+        koreanUi={false}
         highlightedIndex={0}
         onSelect={vi.fn()}
         onMouseEnter={vi.fn()}
@@ -51,6 +53,8 @@ describe('SuggestionsList localization', () => {
       <UiLanguageProvider>
         <SuggestionsList
           suggestions={buildSuggestions()}
+          getDisplayName={(suggestion) => suggestion.nameZh}
+          koreanUi={false}
           highlightedIndex={0}
           onSelect={vi.fn()}
           onMouseEnter={vi.fn()}
@@ -67,6 +71,28 @@ describe('SuggestionsList localization', () => {
     expect(screen.queryByText('模糊')).not.toBeInTheDocument();
   });
 
+  it('renders Korean stock names and badge labels when Korean UI is enabled', () => {
+    const suggestions = buildSuggestions().map((suggestion) => ({
+      ...suggestion,
+      nameKo: suggestion.market === 'KR' ? '삼성전자' : undefined,
+    }));
+
+    render(
+      <SuggestionsList
+        suggestions={suggestions}
+        getDisplayName={(suggestion) => suggestion.nameKo || suggestion.nameZh}
+        koreanUi
+        highlightedIndex={0}
+        onSelect={vi.fn()}
+        onMouseEnter={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('삼성전자')).toBeInTheDocument();
+    expect(screen.getByText('한국 주식')).toBeInTheDocument();
+    expect(screen.getAllByText('정확히 일치').length).toBeGreaterThanOrEqual(1);
+  });
+
   it('throws on unsupported or prototype-named markets', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const badBase: StockSuggestion = buildSuggestions()[0];
@@ -75,6 +101,8 @@ describe('SuggestionsList localization', () => {
       render(
         <SuggestionsList
           suggestions={[{ ...badBase, market: 'OTC' as never }]}
+          getDisplayName={(suggestion) => suggestion.nameZh}
+          koreanUi={false}
           highlightedIndex={0}
           onSelect={vi.fn()}
           onMouseEnter={vi.fn()}
@@ -86,6 +114,8 @@ describe('SuggestionsList localization', () => {
       render(
         <SuggestionsList
           suggestions={[{ ...badBase, market: 'constructor' as never }]}
+          getDisplayName={(suggestion) => suggestion.nameZh}
+          koreanUi={false}
           highlightedIndex={0}
           onSelect={vi.fn()}
           onMouseEnter={vi.fn()}

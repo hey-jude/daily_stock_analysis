@@ -13,14 +13,19 @@ import type {
 import { ApiErrorAlert, Badge, Button, InlineAlert, Input, Select, StatusDot, Tooltip } from '../common';
 import type { ChannelProtocol } from './llmProviderTemplates';
 import {
-  LLM_PROVIDER_CAPABILITY_LABELS,
   LLM_PROVIDER_TEMPLATES,
   MODELFLARE_DEFAULT_MODEL,
   MODEL_PLACEHOLDERS_BY_PROTOCOL,
   filterDiscoveredTextModels,
+  getProviderCapabilityMeta,
   getProviderTemplate,
+  getProviderTemplateConfigHint,
+  getProviderTemplateLabel,
+  getProviderTemplateOfficialSources,
+  getProviderTemplateRegistration,
   isKnownProviderTemplate,
 } from './llmProviderTemplates';
+import { LLM_CHANNEL_EDITOR_TEXT, type LlmChannelEditorLocale } from './llmChannelEditorText';
 import { SettingsHelpButton } from './SettingsHelpButton';
 import { LLM_CHANNEL_EDITOR_TEXT } from './llmChannelEditorText';
 
@@ -33,29 +38,11 @@ const PROTOCOL_OPTIONS: Array<{ value: ChannelProtocol; label: string }> = [
   { value: 'ollama', label: 'Ollama' },
 ];
 
-const API_SURFACE_OPTIONS: Array<{ value: LLMApiSurface; label: string }> = [
-  { value: 'chat_completions', label: 'Chat Completions（默认）' },
-  { value: 'responses', label: 'Responses API' },
-];
-
 const CHANNEL_FIELD_SUFFIXES = ['PROTOCOL', 'API_SURFACE', 'BASE_URL', 'API_KEY', 'API_KEYS', 'MODELS', 'EXTRA_HEADERS', 'ENABLED'] as const;
 const CHANNEL_FIELD_KEY_PATTERN = /^LLM_([A-Z0-9_]+)_(PROTOCOL|API_SURFACE|BASE_URL|API_KEY|API_KEYS|MODELS|EXTRA_HEADERS|ENABLED)$/;
 const FALSEY_VALUES = new Set(['0', 'false', 'no', 'off']);
 const HERMES_CHANNEL_NAME = 'hermes';
 const HERMES_DEFAULT_MODEL = 'hermes-agent';
-
-const RUNTIME_CAPABILITY_OPTIONS: Array<{ value: LLMCapabilityCheck; label: string; hint: string }> = [
-  { value: 'json', label: 'JSON', hint: '检测 response_format JSON 输出是否可用。' },
-  { value: 'tools', label: 'Tools', hint: '检测 function/tool calling 是否可用。' },
-  { value: 'stream', label: 'Stream', hint: '检测流式输出是否能返回有效 chunk。' },
-  { value: 'vision', label: 'Vision', hint: '检测当前模型是否接受 image_url 输入。' },
-];
-
-const CAPABILITY_STATUS_LABELS: Record<LLMCapabilityCheckResult['status'], string> = {
-  passed: '通过',
-  failed: '失败',
-  skipped: '跳过',
-};
 
 const isHermesChannel = (channel: Pick<ChannelConfig, 'name'>): boolean => (
   channel.name.trim().toLowerCase() === HERMES_CHANNEL_NAME
@@ -103,8 +90,6 @@ const hasRuntimeOnlyMaskedHermesSecret = (
   isHermesChannel(channel) && channel.apiKey === maskToken && !hasPersistedSecret
 );
 
-const RUNTIME_ONLY_HERMES_SECRET_MESSAGE = '运行时注入的 Hermes Key 不会回传；如需在设置页测试，请重新输入 Key 或保存到 .env。';
-
 interface ChannelConfig {
   id: string;
   name: string;
@@ -130,22 +115,22 @@ type SaveSuccessMessageKey = 'saveSuccessAi' | 'saveSuccessChannels';
 
 interface ChannelTestState {
   status: 'idle' | 'loading' | 'success' | 'error';
-  text?: string;
-  hint?: string;
+  resolveText?: (locale: LlmChannelEditorLocale, lang: UiLanguage) => string;
+  resolveHint?: (locale: LlmChannelEditorLocale) => string | undefined;
 }
 
 interface ChannelDiscoveryState {
   status: 'idle' | 'loading' | 'success' | 'error';
-  text?: string;
-  hint?: string;
+  resolveText?: (locale: LlmChannelEditorLocale, lang: UiLanguage) => string;
+  resolveHint?: (locale: LlmChannelEditorLocale) => string | undefined;
   models: string[];
 }
 
 interface ChannelCapabilityState {
   selected: LLMCapabilityCheck[];
   status: 'idle' | 'loading' | 'success' | 'error';
-  text?: string;
-  hint?: string;
+  resolveText?: (locale: LlmChannelEditorLocale, lang: UiLanguage) => string;
+  resolveHint?: (locale: LlmChannelEditorLocale) => string | undefined;
   results: Partial<Record<LLMCapabilityCheck, LLMCapabilityCheckResult>>;
 }
 
@@ -184,7 +169,21 @@ interface LLMChannelEditorProps {
   onRegisterActions?: (actions: LLMChannelEditorActions | null) => void;
   externalValidationIssues?: ConfigValidationIssue[];
   draftResetToken?: number;
+  llmYamlActive?: boolean;
   disabled?: boolean;
+}
+
+/** Return a shallow copy without `channelId`, preserving identity when absent. */
+function omitChannelStateKey<T>(
+  previous: Record<string, T>,
+  channelId: string,
+): Record<string, T> {
+  if (!(channelId in previous)) {
+    return previous;
+  }
+  const next = { ...previous };
+  delete next[channelId];
+  return next;
 }
 
 interface ChannelRowProps {
@@ -199,24 +198,13 @@ interface ChannelRowProps {
   modelProviderPrefixes: ReadonlySet<string>;
   onUpdate: (index: number, field: keyof ChannelConfig, value: string | boolean) => void;
   onRemove: (index: number) => void;
-  onToggleExpand: (index: number) => void;
-  onToggleKeyVisibility: (index: number, nextVisible: boolean) => void;
-  onTest: (channel: ChannelConfig, index: number) => void;
+  onToggleExpand: (channelId: string) => void;
+  onToggleKeyVisibility: (channelId: string, nextVisible: boolean) => void;
+  onTest: (channel: ChannelConfig) => void;
   onDiscoverModels: (channel: ChannelConfig) => void;
   onToggleCapability: (channel: ChannelConfig, capability: LLMCapabilityCheck) => void;
   onCheckCapabilities: (channel: ChannelConfig) => void;
 }
-
-const LLM_CHANNEL_HELP_DOCS = [
-  {
-    label: 'LLM 配置指南',
-    href: 'https://github.com/ZhuLinsen/daily_stock_analysis/blob/main/docs/LLM_CONFIG_GUIDE.md',
-  },
-  {
-    label: 'LLM 服务商配置速查',
-    href: 'https://github.com/ZhuLinsen/daily_stock_analysis/blob/main/docs/llm-providers.md',
-  },
-];
 
 function HelpLabel({
   htmlFor,
@@ -233,6 +221,9 @@ function HelpLabel({
   examples?: string[];
   compact?: boolean;
 }) {
+  const { language } = useUiLanguage();
+  const helpDocs = LLM_CHANNEL_EDITOR_TEXT[language].helpDocs;
+
   return (
     <div className={compact ? 'mb-1 flex items-center gap-1.5' : 'mb-2 flex items-center gap-1.5'}>
       <label
@@ -246,7 +237,7 @@ function HelpLabel({
         title={label}
         helpKey={helpKey}
         examples={examples}
-        docs={LLM_CHANNEL_HELP_DOCS}
+        docs={helpDocs}
       />
     </div>
   );
@@ -451,17 +442,18 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
   onToggleCapability,
   onCheckCapabilities,
 }) => {
-  const { chineseOnly } = useUiLanguage();
+  const { language, uiLanguage } = useUiLanguage();
+  const text = LLM_CHANNEL_EDITOR_TEXT[uiLanguage];
   const preset = getProviderTemplate(channel.name);
   const showProviderTemplateDetails = isKnownProviderTemplate(channel.name);
-  const displayName = preset?.label || channel.name;
+  const displayName = preset ? getProviderTemplateLabel(preset, language) : channel.name;
   const providerCapabilities = showProviderTemplateDetails ? (preset?.capabilities || []) : [];
-  const providerSources = showProviderTemplateDetails ? (preset?.officialSources || []) : [];
-  const providerHint = showProviderTemplateDetails ? preset?.configHint : undefined;
+  const providerSources = showProviderTemplateDetails && preset ? getProviderTemplateOfficialSources(preset, language) : [];
+  const providerHint = showProviderTemplateDetails && preset ? getProviderTemplateConfigHint(preset, language) : undefined;
   const selectedModels = splitModels(channel.models);
   const runtimeCapabilityOptions = isHermesChannel(channel)
-    ? RUNTIME_CAPABILITY_OPTIONS.filter((option) => option.value === 'json')
-    : RUNTIME_CAPABILITY_OPTIONS;
+    ? text.runtimeCapabilityOptions.filter((option) => option.value === 'json')
+    : text.runtimeCapabilityOptions;
   const discoveredModels = filterDiscoveredTextModels(discoveryState?.models || []);
   const manualOnlyModels = selectedModels.filter(
     (model) => !discoveredModels.some((discoveredModel) => (
@@ -480,28 +472,34 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
   const selectedCapabilities = capabilityState?.selected || [];
   const capabilityResults = capabilityState?.results || {};
   const capabilityBusy = capabilityState?.status === 'loading';
+  const discoveryText = discoveryState?.resolveText?.(text, language);
+  const discoveryHint = discoveryState?.resolveHint?.(text);
+  const testText = testState?.resolveText?.(text, language);
+  const testHint = testState?.resolveHint?.(text);
+  const capabilityText = capabilityState?.resolveText?.(text, language);
+  const capabilityHint = capabilityState?.resolveHint?.(text);
   const channelNameInputId = `llm-channel-${channel.id}-name`;
   const protocolInputId = `llm-channel-${channel.id}-protocol`;
   const apiSurfaceInputId = `llm-channel-${channel.id}-api-surface`;
   const baseUrlInputId = `llm-channel-${channel.id}-base-url`;
   const apiKeyInputId = `llm-channel-${channel.id}-api-key`;
   const modelsInputId = `llm-channel-${channel.id}-models`;
-  const apiSurfaceOptions = API_SURFACE_OPTIONS.some((option) => option.value === channel.apiSurface)
-    ? API_SURFACE_OPTIONS
+  const apiSurfaceOptions = text.apiSurfaceOptions.some((option) => option.value === channel.apiSurface)
+    ? text.apiSurfaceOptions
     : [
-        { value: channel.apiSurface, label: `无效配置：${channel.apiSurface}` },
-        ...API_SURFACE_OPTIONS,
+        { value: channel.apiSurface, label: text.invalidApiSurfaceOption(channel.apiSurface) },
+        ...text.apiSurfaceOptions,
       ];
 
   return (
     <div className="mb-2 overflow-hidden rounded-xl border border-[var(--settings-border)] bg-[var(--settings-surface)] shadow-soft-card transition-[background-color,border-color,box-shadow] duration-200 hover:border-[var(--settings-border-strong)] hover:bg-[var(--settings-surface-hover)]">
       <div
         className="flex cursor-pointer select-none items-center gap-2.5 px-4 py-3 transition-colors"
-        onClick={() => onToggleExpand(index)}
+        onClick={() => onToggleExpand(channel.id)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            onToggleExpand(index);
+            onToggleExpand(channel.id);
           }
         }}
         role="button"
@@ -526,41 +524,45 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
             </Badge>
           </div>
           <p className="mt-0.5 truncate text-[11px] text-secondary-text">
-            {modelCount > 0 ? `${modelCount} 个模型已配置` : chineseOnly("未配置模型", "설정된 모델 없음")}
+            {modelCount > 0 ? text.modelCountConfigured(modelCount) : text.modelCountEmpty}
           </p>
         </div>
 
         <span className="flex shrink-0 items-center gap-2">
           {testState?.status === 'success' ? (
-            <Tooltip content={chineseOnly("连接正常", "연결 정상")}>
+            <Tooltip content={text.statusConnected}>
               <span className="inline-flex">
                 <StatusDot tone="success" />
               </span>
             </Tooltip>
           ) : null}
           {testState?.status === 'error' ? (
-            <Tooltip content={chineseOnly("连接失败", "연결 실패")}>
+            <Tooltip content={text.statusConnectionFailed}>
               <span className="inline-flex">
                 <StatusDot tone="danger" />
               </span>
             </Tooltip>
           ) : null}
           {testState?.status === 'loading' ? (
-            <Tooltip content={chineseOnly("测试中", "테스트 중")}>
+            <Tooltip content={text.statusTesting}>
               <span className="inline-flex">
                 <StatusDot tone="warning" pulse />
               </span>
             </Tooltip>
           ) : null}
-          {!hasKey && channel.protocol !== 'ollama' ? <Badge variant="warning">{chineseOnly("未填 Key", "API 키 미입력")}</Badge> : null}
+          {!hasKey && channel.protocol !== 'ollama' ? <Badge variant="warning">{text.missingKeyBadge}</Badge> : null}
           {testState?.status !== 'idle' ? (
             <Badge variant={statusVariant}>
-              {testState?.status === 'success' ? chineseOnly("连接正常", "연결 정상") : testState?.status === 'error' ? chineseOnly("连接失败", "연결 실패") : chineseOnly("测试中", "테스트 중")}
+              {testState?.status === 'success'
+                ? text.statusConnected
+                : testState?.status === 'error'
+                  ? text.statusConnectionFailed
+                  : text.statusTesting}
             </Badge>
           ) : null}
         </span>
 
-        <Tooltip content={chineseOnly("删除渠道", "채널 삭제")}>
+        <Tooltip content={text.removeChannelTooltip}>
           <span className="inline-flex">
             <Button
               type="button"
@@ -585,10 +587,10 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
             <div>
               <HelpLabel
                 htmlFor={channelNameInputId}
-                label={chineseOnly("渠道名称", "채널 이름")}
+                label={text.channelNameLabel}
                 fieldKey="LLM_CHANNEL_NAME"
                 helpKey="settings.llm_channel.channel_name"
-                examples={['LLM_CHANNELS=deepseek,aihubmix', 'LLM_DEEPSEEK_MODELS=deepseek-v4-flash,deepseek-v4-pro']}
+                examples={['LLM_CHANNELS=deepseek,aihubmix', 'LLM_DEEPSEEK_MODELS=deepseek-flash,deepseek-v4-pro']}
               />
             <Input
               id={channelNameInputId}
@@ -601,7 +603,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
             <div className="space-y-2">
               <HelpLabel
                 htmlFor={protocolInputId}
-                label={chineseOnly("协议", "프로토콜")}
+                label={text.protocolLabel}
                 fieldKey="LLM_CHANNEL_PROTOCOL"
                 helpKey="settings.llm_channel.protocol"
                 examples={['LLM_DEEPSEEK_PROTOCOL=deepseek', 'LLM_OPENROUTER_PROTOCOL=openai']}
@@ -612,13 +614,13 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
                 onChange={(v) => onUpdate(index, 'protocol', normalizeProtocol(v))}
                 options={PROTOCOL_OPTIONS}
                 disabled={busy}
-                placeholder={chineseOnly("选择协议", "프로토콜 선택")}
+                placeholder={text.protocolPlaceholder}
               />
             </div>
             <div className="space-y-2">
               <HelpLabel
                 htmlFor={apiSurfaceInputId}
-                label="API Surface"
+                label={text.apiSurfaceLabel}
                 fieldKey="LLM_CHANNEL_API_SURFACE"
                 helpKey="settings.llm_channel.api_surface"
                 examples={['LLM_ANSPIRE_API_SURFACE=responses', 'LLM_OPENAI_API_SURFACE=chat_completions']}
@@ -629,7 +631,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
                 onChange={(value) => onUpdate(index, 'apiSurface', value)}
                 options={apiSurfaceOptions}
                 disabled={busy || (isHermesChannel(channel) && channel.apiSurface === 'chat_completions')}
-                placeholder={chineseOnly("选择 API Surface", "API 유형 선택")}
+                placeholder={text.apiSurfacePlaceholder}
               />
             </div>
           </div>
@@ -637,7 +639,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
           <div>
             <HelpLabel
               htmlFor={baseUrlInputId}
-              label="Base URL"
+              label={text.baseUrlLabel}
               fieldKey="LLM_CHANNEL_BASE_URL"
               helpKey="settings.llm_channel.base_url"
               examples={['LLM_DEEPSEEK_BASE_URL=https://api.deepseek.com', 'LLM_OPENROUTER_BASE_URL=https://openrouter.ai/api/v1']}
@@ -649,7 +651,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
             onChange={(e) => onUpdate(index, 'baseUrl', e.target.value)}
             placeholder={
               channel.protocol === 'gemini' || channel.protocol === 'anthropic'
-                ? chineseOnly("官方接口可留空", "공식 API 사용 시 비워 둘 수 있습니다")
+                ? text.baseUrlOfficialPlaceholder
                 : preset?.baseUrl || 'https://api.example.com/v1'
             }
           />
@@ -658,9 +660,9 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
           {showProviderTemplateDetails ? (
             <div className="space-y-2 rounded-xl border border-[var(--settings-border)] bg-[var(--settings-surface-hover)] p-3">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-medium text-muted-text">{chineseOnly("配置参考", "설정 참고")}</span>
+                <span className="text-[11px] font-medium text-muted-text">{text.configReferenceTitle}</span>
                 {providerCapabilities.map((capability) => {
-                  const capabilityMeta = LLM_PROVIDER_CAPABILITY_LABELS[capability];
+                  const capabilityMeta = getProviderCapabilityMeta(capability, language);
                   return (
                     <Tooltip key={capability} content={capabilityMeta.hint}>
                       <span className="inline-flex">
@@ -677,7 +679,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
               ) : null}
               {providerSources.length > 0 ? (
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] leading-5 text-secondary-text">
-                  <span>{chineseOnly("官方来源：", "공식 출처:")}</span>
+                  <span>{text.officialSourcesPrefix}</span>
                   {providerSources.map((source) => (
                     <a
                       key={source.url}
@@ -692,7 +694,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
                 </p>
               ) : null}
               <p className="text-[11px] leading-5 text-muted-text">
-                {chineseOnly("能力标签仅用于配置参考，不代表运行时能力已验证通过。", "기능 태그는 설정 참고용입니다. 실제 동작은 기능 테스트로 확인하세요.")}
+                {text.capabilityReferenceDisclaimer}
               </p>
             </div>
           ) : null}
@@ -700,7 +702,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
           <div>
             <HelpLabel
               htmlFor={apiKeyInputId}
-              label="API Key"
+              label={text.apiKeyLabel}
               fieldKey="LLM_CHANNEL_API_KEY"
               helpKey="settings.llm_channel.api_key"
               examples={['LLM_DEEPSEEK_API_KEY=sk-xxxx', 'LLM_OPENAI_API_KEYS=sk-key-1,sk-key-2']}
@@ -711,11 +713,11 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
             allowTogglePassword
             iconType="key"
             passwordVisible={visibleKey}
-            onPasswordVisibleChange={(nextVisible) => onToggleKeyVisibility(index, nextVisible)}
+            onPasswordVisibleChange={(nextVisible) => onToggleKeyVisibility(channel.id, nextVisible)}
             value={channel.apiKey}
             disabled={busy}
             onChange={(e) => onUpdate(index, 'apiKey', e.target.value)}
-            placeholder={channel.protocol === 'ollama' ? chineseOnly("本地 Ollama 可留空", "로컬 Ollama는 비워 둘 수 있습니다") : chineseOnly("支持多个 Key 逗号分隔", "여러 API 키는 쉼표로 구분")}
+            placeholder={channel.protocol === 'ollama' ? text.apiKeyOllamaPlaceholder : text.apiKeyMultiPlaceholder}
           />
           </div>
 
@@ -729,7 +731,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
                 disabled={busy}
                 onClick={() => onDiscoverModels(channel)}
               >
-                {discoveryState?.status === 'loading' ? chineseOnly("获取中...", "불러오는 중...") : chineseOnly("获取模型", "모델 가져오기")}
+                {discoveryState?.status === 'loading' ? text.fetchModelsLoading : text.fetchModelsButton}
               </Button>
               <span className={`text-xs ${
                 discoveryState?.status === 'success'
@@ -739,22 +741,22 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
                     : 'text-muted-text'
               }`}
               >
-                {discoveryState?.text || chineseOnly("支持 `/models` 的 OpenAI Compatible 渠道可自动拉取模型。", "OpenAI 호환 채널이 `/models`를 지원하면 모델 목록을 자동으로 가져올 수 있습니다.")}
+                {discoveryText || text.discoveryDefaultHint}
               </span>
             </div>
-            {discoveryState?.hint ? (
+            {discoveryHint ? (
               <p className="text-[11px] text-secondary-text">
-                {discoveryState.hint}
+                {discoveryHint}
               </p>
             ) : null}
 
             {discoveredModels.length > 0 ? (
               <div>
                 <HelpLabel
-                  label={chineseOnly("可选模型（可多选）", "모델 선택(복수 선택 가능)")}
+                  label={text.discoveredModelsLabel}
                   fieldKey="LLM_CHANNEL_DISCOVERED_MODELS"
                   helpKey="settings.llm_channel.models"
-                  examples={['LLM_DEEPSEEK_MODELS=deepseek-v4-flash,deepseek-v4-pro']}
+                  examples={['LLM_DEEPSEEK_MODELS=deepseek-flash,deepseek-v4-pro']}
                 />
                 <div className="max-h-48 space-y-2 overflow-y-auto rounded-xl border border-[var(--settings-border)] bg-[var(--settings-surface)] p-3">
                   {discoveredModels.map((model) => (
@@ -782,10 +784,10 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
             <div>
               <HelpLabel
                 htmlFor={modelsInputId}
-                label={discoveredModels.length > 0 ? chineseOnly("手动模型（逗号分隔）", "직접 입력한 모델(쉼표로 구분)") : chineseOnly("模型（逗号分隔）", "모델(쉼표로 구분)")}
+                label={discoveredModels.length > 0 ? text.manualModelsLabelWithDiscovery : text.manualModelsLabelDefault}
                 fieldKey="LLM_CHANNEL_MODELS"
                 helpKey="settings.llm_channel.models"
-                examples={['LLM_DEEPSEEK_MODELS=deepseek-v4-flash,deepseek-v4-pro', 'LLM_OLLAMA_MODELS=qwen3:8b,llama3.1:8b']}
+                examples={['LLM_DEEPSEEK_MODELS=deepseek-flash,deepseek-v4-pro', 'LLM_OLLAMA_MODELS=qwen3:8b,llama3.1:8b']}
               />
             <Input
               id={modelsInputId}
@@ -795,15 +797,15 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
               placeholder={preset?.placeholderModels || MODEL_PLACEHOLDERS_BY_PROTOCOL[channel.protocol]}
               hint={
                 discoveredModels.length > 0
-                  ? chineseOnly("如有自定义模型名未出现在列表中，可继续手动补充，保存格式仍为逗号分隔。", "목록에 없는 모델은 쉼표로 구분해 직접 입력할 수 있습니다.")
-                  : chineseOnly("若渠道不支持自动发现或请求失败，可直接手动填写模型列表。", "목록을 자동으로 가져올 수 없으면 모델을 직접 입력하세요.")
+                  ? text.manualModelsHintWithDiscovery
+                  : text.manualModelsHintDefault
               }
             />
             </div>
 
             {manualOnlyModels.length > 0 ? (
               <p className="text-[11px] text-secondary-text">
-                额外手动模型：{manualOnlyModels.join('，')}
+                {text.extraManualModelsPrefix}{manualOnlyModels.join(text.listSeparator)}
               </p>
             ) : null}
           </div>
@@ -815,30 +817,30 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
               size="sm"
               className="px-3 text-[11px] shadow-none"
               disabled={busy}
-              onClick={() => onTest(channel, index)}
+              onClick={() => onTest(channel)}
             >
-              {testState?.status === 'loading' ? chineseOnly("测试中...", "테스트 중...") : chineseOnly("测试连接", "연결 테스트")}
+              {testState?.status === 'loading' ? text.testConnectionLoading : text.testConnectionButton}
             </Button>
-            {testState?.text ? (
+            {testText ? (
               <div className="space-y-1">
                 <span className={`block text-xs ${
-                  testState.status === 'success'
+                  testState?.status === 'success'
                     ? 'text-success'
-                    : testState.status === 'error'
+                    : testState?.status === 'error'
                       ? 'text-danger'
                       : 'text-muted-text'
                 }`}
                 >
-                  {testState.text}
+                  {testText}
                 </span>
                 {selectedModels[0] ? (
                   <p className="text-[11px] text-secondary-text">
-                    基础连接测试默认使用模型列表首项：{selectedModels[0]}
+                    {text.firstModelTestNote(selectedModels[0])}
                   </p>
                 ) : null}
-                {testState.hint ? (
+                {testHint ? (
                   <p className="text-[11px] text-secondary-text">
-                    {testState.hint}
+                    {testHint}
                   </p>
                 ) : null}
               </div>
@@ -849,17 +851,17 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="flex items-center gap-1.5">
-                  <p className="text-[11px] font-medium text-muted-text">{chineseOnly("运行时能力检测（可选）", "실행 기능 테스트(선택)")}</p>
+                  <p className="text-[11px] font-medium text-muted-text">{text.capabilitySectionTitle}</p>
                   <SettingsHelpButton
                     fieldKey="LLM_CHANNEL_CAPABILITY_CHECKS"
-                    title={chineseOnly("运行时能力检测", "실행 기능 테스트")}
+                    title={text.capabilityHelpTitle}
                     helpKey="settings.llm_channel.capability_checks"
                     examples={['JSON / Tools / Stream / Vision']}
-                    docs={LLM_CHANNEL_HELP_DOCS}
+                    docs={text.helpDocs}
                   />
                 </div>
                 <p className="mt-0.5 text-[11px] text-secondary-text">
-                  {chineseOnly("仅在手动触发时发起真实 LLM 请求；多选可能需要 20-40 秒。", "직접 실행할 때 실제 LLM 요청을 보냅니다. 여러 기능을 선택하면 20~40초가 걸릴 수 있습니다.")}
+                  {text.capabilitySectionDesc}
                 </p>
               </div>
               <Button
@@ -870,7 +872,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
                 disabled={busy || capabilityBusy || selectedCapabilities.length === 0}
                 onClick={() => onCheckCapabilities(channel)}
               >
-                {capabilityBusy ? chineseOnly("检测中...", "확인 중...") : chineseOnly("检测能力", "기능 테스트")}
+                {capabilityBusy ? text.capabilityCheckLoading : text.capabilityCheckButton}
               </Button>
             </div>
 
@@ -891,34 +893,34 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
               ))}
             </div>
 
-            {capabilityState?.text ? (
+            {capabilityText ? (
               <div className="space-y-1">
                 <p className={`text-xs ${
-                  capabilityState.status === 'success'
+                  capabilityState?.status === 'success'
                     ? 'text-success'
-                    : capabilityState.status === 'error'
+                    : capabilityState?.status === 'error'
                       ? 'text-danger'
                       : 'text-muted-text'
                 }`}
                 >
-                  {capabilityState.text}
+                  {capabilityText}
                 </p>
-                {capabilityState.hint ? (
-                  <p className="text-[11px] text-secondary-text">{capabilityState.hint}</p>
+                {capabilityHint ? (
+                  <p className="text-[11px] text-secondary-text">{capabilityHint}</p>
                 ) : null}
               </div>
             ) : null}
 
             {Object.keys(capabilityResults).length > 0 ? (
               <div className="flex flex-wrap gap-2">
-                {RUNTIME_CAPABILITY_OPTIONS.map((option) => {
+                {runtimeCapabilityOptions.map((option) => {
                   const result = capabilityResults[option.value];
                   if (!result) return null;
                   return (
                     <Tooltip key={option.value} content={result.message}>
                       <span className="inline-flex">
                         <Badge variant={getCapabilityResultVariant(result.status)}>
-                          {option.label} {CAPABILITY_STATUS_LABELS[result.status]}
+                          {option.label} {text.capabilityStatusLabels[result.status]}
                         </Badge>
                       </span>
                     </Tooltip>
@@ -1187,10 +1189,15 @@ function buildRouteProvenanceMap(
   return provenance;
 }
 
-function buildModelOptions(models: string[], selectedModel: string, autoLabel: string): Array<{ value: string; label: string }> {
+function buildModelOptions(
+  models: string[],
+  selectedModel: string,
+  autoLabel: string,
+  text: LlmChannelEditorLocale,
+): Array<{ value: string; label: string }> {
   const options: Array<{ value: string; label: string }> = [{ value: '', label: autoLabel }];
   if (selectedModel && !models.includes(selectedModel)) {
-    options.push({ value: selectedModel, label: `${selectedModel}（当前配置）` });
+    options.push({ value: selectedModel, label: text.currentConfigOption(selectedModel) });
   }
   for (const model of models) {
     options.push({ value: model, label: model });
@@ -1198,120 +1205,75 @@ function buildModelOptions(models: string[], selectedModel: string, autoLabel: s
   return options;
 }
 
-const LLM_STAGE_LABELS: Record<string, string> = {
-  model_discovery: '模型发现',
-  chat_completion: '聊天调用',
-  responses: 'Responses 调用',
-  response_parse: '响应解析',
-  capability_json: 'JSON 能力',
-  capability_tools: 'Tools 能力',
-  capability_stream: 'Stream 能力',
-  capability_vision: 'Vision 能力',
-};
-
-const LLM_ERROR_LABELS: Record<string, string> = {
-  auth: '鉴权失败',
-  timeout: '请求超时',
-  quota: '额度或限流',
-  model_not_found: '模型不可用',
-  request_blocked: '请求被拦截',
-  empty_response: '空响应',
-  format_error: '格式异常',
-  network_error: '网络异常',
-  invalid_config: '配置无效',
-  unsupported_protocol: '协议暂不支持',
-  capability_unsupported: '能力不支持',
-  skipped: '已跳过',
-};
-
-const LLM_TROUBLESHOOTING_HINTS: Record<string, string> = {
-  auth: '请检查 API Key 是否正确、是否有多余空格，以及当前渠道是否需要额外组织/项目权限。',
-  timeout: '可重试；若持续超时，请检查 Base URL、网络代理、服务商可用区或本地防火墙。',
-  quota: '请检查余额、套餐额度、RPM/TPM 限流或并发设置，必要时稍后重试。',
-  model_not_found: '请确认模型名与渠道协议匹配，并先用“获取模型”核对该渠道实际可用模型列表。',
-  empty_response: '渠道已连通但未返回正文；可尝试切换兼容模型、关闭额外响应模式后再测试。',
-  network_error: '请检查 Base URL、代理、TLS/证书、中转网关或本地网络策略，并可稍后重试。',
-  invalid_config: '先补齐协议、Base URL、API Key 和模型配置，再执行一键测试。',
-  unsupported_protocol: '当前仅对 OpenAI Compatible / DeepSeek 渠道提供自动模型发现，请改为手动维护模型列表。',
-};
-
-const LLM_REASON_HINTS: Record<string, string> = {
-  missing_api_key: 'API Key 为空，或逗号分隔后没有任何可用 Key；请填入至少一个有效 Key 后再测试。',
-  api_key_rejected: '服务商拒绝了当前 API Key；请检查 Key、组织/项目权限、区域和账号状态。',
-  rate_limit: '服务商触发 RPM/TPM 或并发限流；请降低请求频率或稍后重试。',
-  insufficient_balance: '服务商返回余额、账单或额度不足；请检查账户余额和套餐状态。',
-  quota_exceeded: '服务商返回配额已耗尽；请确认账号套餐、余量和项目额度。',
-  provider_blocked: '请求被服务商或中转网关拦截；请检查账号风控、地域限制、模型权限、代理商网关策略、内容安全策略或请求来源限制。',
-  dns_error: '域名解析失败；请检查 Base URL 域名、网络代理和 DNS 配置。',
-  tls_error: 'TLS/证书握手失败；请检查 HTTPS 证书、中转网关或公司代理策略。',
-  connection_refused: '目标服务拒绝连接；请确认 Base URL 端口、服务进程和防火墙配置。',
-  model_access_denied: '当前账号无法使用该模型；请确认模型是否已开通、账号是否可见，或模型是否已被禁用。',
-  provider_prefix_mismatch: '模型 provider 前缀与当前渠道不匹配；请确认模型名是否应使用该渠道的 OpenAI-compatible 路由。',
-  capability_unsupported: '当前模型或兼容层不支持该能力；这不影响基础文本连接，可换模型或关闭该能力依赖。',
-};
-
-function getLlmStageLabel(stage?: string | null): string {
-  return LLM_STAGE_LABELS[stage || ''] || '连接测试';
+function getLlmStageLabel(stage: string | null | undefined, text: LlmChannelEditorLocale): string {
+  return text.stageLabels[stage || ''] || text.defaultStageLabel;
 }
 
-function getLlmErrorCodeLabel(code?: string | null): string {
-  return LLM_ERROR_LABELS[code || ''] || '测试失败';
+function getLlmErrorCodeLabel(code: string | null | undefined, text: LlmChannelEditorLocale): string {
+  return text.errorLabels[code || ''] || text.defaultErrorLabel;
 }
 
 function getLlmTroubleshootingHint(
-  code?: string | null,
-  stage?: string | null,
+  code: string | null | undefined,
+  stage: string | null | undefined,
+  text: LlmChannelEditorLocale,
   context: 'test' | 'discovery' = 'test',
   details?: Record<string, unknown>,
 ): string | undefined {
   const reason = typeof details?.reason === 'string' ? details.reason : '';
-  if (reason && LLM_REASON_HINTS[reason]) {
-    return LLM_REASON_HINTS[reason];
+  if (reason && text.reasonHints[reason]) {
+    return text.reasonHints[reason];
   }
   if (code === 'format_error') {
     return context === 'discovery' || stage === 'model_discovery'
-      ? '该渠道返回的 /models 响应格式不兼容，请改为手动填写模型列表。'
-      : '返回结构与预期不一致，请确认该渠道兼容 Chat Completions 接口。';
+      ? text.formatErrorDiscoveryHint
+      : text.formatErrorChatHint;
   }
   if (code === 'empty_response' && (context === 'discovery' || stage === 'model_discovery')) {
-    return '该渠道的 /models 接口未返回可用模型 ID；请检查 Base URL 是否指向兼容的模型列表接口，或改为手动填写模型列表。';
+    return text.emptyResponseDiscoveryHint;
   }
-  return LLM_TROUBLESHOOTING_HINTS[code || ''];
+  return text.troubleshootingHints[code || ''];
 }
 
-function buildLlmTestHint(result: {
-  errorCode?: string | null;
-  stage?: string | null;
-  details?: Record<string, unknown>;
-  resolvedModel?: string | null;
-}): string | undefined {
+function buildLlmTestHint(
+  result: {
+    errorCode?: string | null;
+    stage?: string | null;
+    details?: Record<string, unknown>;
+    resolvedModel?: string | null;
+  },
+  text: LlmChannelEditorLocale,
+): string | undefined {
   const reason = typeof result.details?.reason === 'string' ? result.details.reason : '';
   const detailsModel = typeof result.details?.model === 'string' ? result.details.model : '';
   const testedModel = result.resolvedModel || detailsModel;
-  const modelHint = testedModel ? `本次测试模型：${testedModel}。` : '';
-  const scopeInfo = '基础连接测试默认只测试模型列表中的第一个模型。';
+  const modelHint = testedModel ? text.testModelHintPrefix(testedModel) : '';
+  const scopeInfo = text.testScopeInfo;
   const shouldSuggestModelListChange = reason === 'model_access_denied'
     || reason === 'model_not_found'
     || (result.errorCode === 'model_not_found' && !reason);
   const modelActionHint = shouldSuggestModelListChange
-    ? '若该模型不可用，请调整模型顺序或移除不可用模型后重试。'
+    ? text.testModelActionHint
     : '';
-  const troubleshootingHint = getLlmTroubleshootingHint(result.errorCode, result.stage, 'test', result.details);
+  const troubleshootingHint = getLlmTroubleshootingHint(result.errorCode, result.stage, text, 'test', result.details);
   return [modelHint, scopeInfo, modelActionHint, troubleshootingHint].filter(Boolean).join(' ') || undefined;
 }
 
-function buildLlmFailureText(result: {
-  message: string;
-  error?: string | null;
-  stage?: string | null;
-  errorCode?: string | null;
-}): string {
-  const prefix = `${getLlmStageLabel(result.stage)} · ${getLlmErrorCodeLabel(result.errorCode)}`;
-  const summary = result.message || '测试失败';
+function buildLlmFailureText(
+  result: {
+    message: string;
+    error?: string | null;
+    stage?: string | null;
+    errorCode?: string | null;
+  },
+  text: LlmChannelEditorLocale,
+): string {
+  const prefix = `${getLlmStageLabel(result.stage, text)} · ${getLlmErrorCodeLabel(result.errorCode, text)}`;
+  const summary = result.message || text.defaultFailureSummary;
   if (result.error && result.error !== result.message) {
-    return `${prefix}：${summary}（原始摘要：${result.error}）`;
+    return text.failureSummaryWithError(prefix, summary, result.error);
   }
-  return `${prefix}：${summary}`;
+  return text.failureSummary(prefix, summary);
 }
 
 function getCapabilityResultVariant(status: LLMCapabilityCheckResult['status']): 'success' | 'danger' | 'warning' {
@@ -1320,20 +1282,24 @@ function getCapabilityResultVariant(status: LLMCapabilityCheckResult['status']):
   return 'danger';
 }
 
-function summarizeCapabilityResults(results: Partial<Record<LLMCapabilityCheck, LLMCapabilityCheckResult>>): string {
+function summarizeCapabilityResults(
+  results: Partial<Record<LLMCapabilityCheck, LLMCapabilityCheckResult>>,
+  text: LlmChannelEditorLocale,
+): string {
   const values = Object.values(results);
   const passed = values.filter((result) => result?.status === 'passed').length;
   const failed = values.filter((result) => result?.status === 'failed').length;
   const skipped = values.filter((result) => result?.status === 'skipped').length;
-  return `能力检测完成：${passed} 通过 / ${failed} 失败 / ${skipped} 跳过`;
+  return text.capabilitySummary(passed, failed, skipped);
 }
 
 function getFirstCapabilityHint(
   results: Partial<Record<LLMCapabilityCheck, LLMCapabilityCheckResult>>,
+  text: LlmChannelEditorLocale,
 ): string | undefined {
   for (const result of Object.values(results)) {
     if (!result || result.status === 'passed') continue;
-    const hint = getLlmTroubleshootingHint(result.errorCode, result.stage, 'test', result.details);
+    const hint = getLlmTroubleshootingHint(result.errorCode, result.stage, text, 'test', result.details);
     if (hint) return hint;
   }
   return undefined;
@@ -1731,6 +1697,7 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
   onRegisterActions,
   externalValidationIssues = [],
   draftResetToken = 0,
+  llmYamlActive,
   disabled = false,
 }) => {
   const { chineseOnly, language } = useUiLanguage();
@@ -1767,11 +1734,14 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
   const hasPersistedHermesSecret = (channel: ChannelConfig): boolean => (
     isHermesChannel(channel) && initialItemSourceByKey.get('LLM_HERMES_API_KEY') === true
   );
-  const hasLitellmConfig = useMemo(
-    () => items.some((item) => item.key === 'LITELLM_CONFIG' && item.value.trim().length > 0),
-    [items],
-  );
-  const managesRuntimeConfig = !hasLitellmConfig;
+  // When a valid YAML source is active, the generic settings fields own the
+  // runtime model aliases. The channel editor must not submit empty values
+  // for aliases that only exist in YAML. If the API does not provide the
+  // source status, retain the legacy path-based fallback for older clients.
+  const hasActiveYaml = llmYamlActive ?? items.some((item) => item.key === 'LITELLM_CONFIG'
+    && item.value.trim().length > 0
+    && item.rawValueExists !== false);
+  const managesRuntimeConfig = !hasActiveYaml;
   const modelProviderPrefixSet = useMemo(
     () => new Set(modelProviderPrefixes.map((provider) => provider.trim().toLowerCase()).filter(Boolean)),
     [modelProviderPrefixes],
@@ -1798,17 +1768,20 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
     | null
   >(null);
   const [saveWarnings, setSaveWarnings] = useState<string[]>([]);
-  const [visibleKeys, setVisibleKeys] = useState<Record<number, boolean>>({});
-  const [testStates, setTestStates] = useState<Record<number, ChannelTestState>>({});
+  const [visibleKeys, setVisibleKeys] = useState<Record<string, boolean>>({});
+  const [testStates, setTestStates] = useState<Record<string, ChannelTestState>>({});
   const [discoveryStates, setDiscoveryStates] = useState<Record<string, ChannelDiscoveryState>>({});
   const [capabilityStates, setCapabilityStates] = useState<Record<string, ChannelCapabilityState>>({});
-  const [expandedRows, setExpandedRows] = useState<Record<number, boolean>>({});
+  const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [addPreset, setAddPreset] = useState(LLM_PROVIDER_TEMPLATES[0].channelId);
-  const registration = getProviderTemplate(addPreset)?.registration;
+  const addPresetTemplate = getProviderTemplate(addPreset);
+  const registration = addPresetTemplate ? getProviderTemplateRegistration(addPresetTemplate, language) : undefined;
   const addChannelIdRef = useRef(0);
   const lastDraftFingerprintRef = useRef<string | null>(null);
   const onDraftItemsChangeRef = useRef(onDraftItemsChange);
+  const mountedRef = useRef(true);
+  const saveInFlightRef = useRef(false);
 
   const prevDraftResetTokenRef = useRef(draftResetToken);
   const prevChannelsRef = useRef(channelsFingerprint);
@@ -1856,7 +1829,9 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
     previousInitialRuntimeConfigRef.current = initialRuntimeConfig;
     previousSavedItemMapRef.current = savedItemMap;
     const pendingSaveFeedbackFingerprint = pendingSaveFeedbackFingerprintRef.current;
-    const preserveSaveFeedback = pendingSaveFeedbackFingerprint?.channels === channelsFingerprint
+    const resetAfterSave = pendingSaveFeedbackFingerprint?.resetAfterSave === true;
+    const preserveSaveFeedback = !resetAfterSave
+      && pendingSaveFeedbackFingerprint?.channels === channelsFingerprint
       && pendingSaveFeedbackFingerprint.runtime === runtimeFingerprint;
     pendingSaveFeedbackFingerprintRef.current = null;
     if (isExplicitReset) {
@@ -1943,6 +1918,7 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
     setDiscoveryStates({});
     setCapabilityStates({});
     setExpandedRows({});
+    testNonceRef.current = {};
     discoveryNonceRef.current = {};
     capabilityNonceRef.current = {};
     if (!preserveSaveFeedback) {
@@ -2095,8 +2071,15 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
     onDraftItemsChange(draftItems);
   }, [draftFingerprint, draftItems, onDraftItemsChange]);
 
-  useEffect(() => () => {
-    onDraftItemsChangeRef.current?.([]);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      testNonceRef.current = {};
+      discoveryNonceRef.current = {};
+      capabilityNonceRef.current = {};
+      onDraftItemsChangeRef.current?.([]);
+    };
   }, []);
 
   const busy = disabled || isSaving;
@@ -2124,25 +2107,13 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
 
       return updated;
     }));
-    setTestStates((previous) => {
-      if (!(index in previous)) {
-        return previous;
-      }
-      const next = { ...previous };
-      delete next[index];
-      return next;
-    });
-    if (field !== 'models' && field !== 'enabled') {
-      setDiscoveryStates((previous) => {
-        const channel = channels.find((_, itemIndex) => itemIndex === index);
-        if (!channel || !(channel.id in previous)) {
-          return previous;
-        }
-        const next = { ...previous };
-        delete next[channel.id];
-        delete discoveryNonceRef.current[channel.id];
-        return next;
-      });
+    if (currentChannel) {
+      delete testNonceRef.current[currentChannel.id];
+      setTestStates((previous) => omitChannelStateKey(previous, currentChannel.id));
+    }
+    if (currentChannel && field !== 'models' && field !== 'enabled') {
+      delete discoveryNonceRef.current[currentChannel.id];
+      setDiscoveryStates((previous) => omitChannelStateKey(previous, currentChannel.id));
     }
     if (currentChannel) {
       delete capabilityNonceRef.current[currentChannel.id];
@@ -2156,8 +2127,8 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
           [currentChannel.id]: {
             ...current,
             status: 'idle',
-            text: undefined,
-            hint: undefined,
+            resolveText: undefined,
+            resolveHint: undefined,
             results: {},
           },
         };
@@ -2168,31 +2139,17 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
   const removeChannel = (index: number) => {
     const removedChannelId = channels[index]?.id || '';
     setChannels((previous) => previous.filter((_, rowIndex) => rowIndex !== index));
-    setVisibleKeys({});
-    setTestStates({});
-    setDiscoveryStates((previous) => {
-      if (!removedChannelId) {
-        return previous;
-      }
-      const next = { ...previous };
-      delete next[removedChannelId];
-      return next;
-    });
-    setCapabilityStates((previous) => {
-      if (!removedChannelId || !(removedChannelId in previous)) {
-        return previous;
-      }
-      const next = { ...previous };
-      delete next[removedChannelId];
-      return next;
-    });
-    if (removedChannelId) {
-      const nextNonce = { ...discoveryNonceRef.current };
-      delete nextNonce[removedChannelId];
-      discoveryNonceRef.current = nextNonce;
-      delete capabilityNonceRef.current[removedChannelId];
+    if (!removedChannelId) {
+      return;
     }
-    setExpandedRows({});
+    delete testNonceRef.current[removedChannelId];
+    delete discoveryNonceRef.current[removedChannelId];
+    delete capabilityNonceRef.current[removedChannelId];
+    setVisibleKeys((previous) => omitChannelStateKey(previous, removedChannelId));
+    setTestStates((previous) => omitChannelStateKey(previous, removedChannelId));
+    setDiscoveryStates((previous) => omitChannelStateKey(previous, removedChannelId));
+    setCapabilityStates((previous) => omitChannelStateKey(previous, removedChannelId));
+    setExpandedRows((previous) => omitChannelStateKey(previous, removedChannelId));
   };
 
   const addChannel = () => {
@@ -2200,6 +2157,8 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
     if (!preset) {
       return;
     }
+    addChannelIdRef.current += 1;
+    const newChannelId = `added:${addChannelIdRef.current}`;
     setChannels((previous) => {
       const existingNames = new Set(previous.map((channel) => channel.name));
       const baseName = addPreset === 'custom' ? 'custom' : addPreset;
@@ -2213,7 +2172,7 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
       return [
         ...previous,
         {
-          id: `added:${addChannelIdRef.current += 1}`,
+          id: newChannelId,
           name: nextName,
           protocol: preset.protocol,
           apiSurface: 'chat_completions',
@@ -2224,12 +2183,7 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
         },
       ];
     });
-    setTestStates({});
-    setDiscoveryStates({});
-    setCapabilityStates({});
-    discoveryNonceRef.current = {};
-    capabilityNonceRef.current = {};
-    setExpandedRows((prev) => ({ ...prev, [channels.length]: true }));
+    setExpandedRows((prev) => ({ ...prev, [newChannelId]: true }));
     setIsCollapsed(false);
   };
 
@@ -2422,32 +2376,59 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
       }
       // Still notify parent so unmounting mid-save (e.g., parent reload overlay) never leaves stale configVersion/items.
       await onSaved(updateItems);
-      pendingSaveFeedbackFingerprintRef.current = {
-        channels: JSON.stringify(parseChannelsFromItems(updateItems)),
-        runtime: JSON.stringify(parseRuntimeConfigFromItems(updateItems)),
-      };
+      if (!mountedRef.current) {
+        return;
+      }
+      if (resetAfterSave) {
+        setChannels((currentChannels) => currentChannels.map((channel) => {
+          const initialChannel = initialChannels.find((initial) => (
+            initial.id === channel.id || initial.name.toLowerCase() === channel.name.toLowerCase()
+          ));
+          return initialChannel ? { ...channel, apiKey: initialChannel.apiKey } : channel;
+        }));
+        onDraftItemsChangeRef.current?.([]);
+      }
       setSaveWarnings(responseWarnings);
       setSaveMessage({ type: 'success', key: managesRuntimeConfig ? 'saveSuccessAi' : 'saveSuccessChannels' });
     } catch (error: unknown) {
+      if (!mountedRef.current) {
+        return;
+      }
+      pendingSaveFeedbackFingerprintRef.current = null;
       setSaveWarnings([]);
       setSaveMessage({ type: 'error', rawError: error });
     } finally {
-      setIsSaving(false);
+      saveInFlightRef.current = false;
+      if (mountedRef.current) {
+        setIsSaving(false);
+      }
     }
   };
 
-  const handleTest = async (channel: ChannelConfig, index: number) => {
+  const handleTest = async (channel: ChannelConfig) => {
     if (hasRuntimeOnlyMaskedHermesSecret(channel, maskToken, hasPersistedHermesSecret(channel))) {
+      delete testNonceRef.current[channel.id];
       setTestStates((previous) => ({
         ...previous,
-        [index]: { status: 'error', text: RUNTIME_ONLY_HERMES_SECRET_MESSAGE },
+        [channel.id]: {
+          status: 'error',
+          resolveText: (locale) => locale.runtimeOnlyHermesSecretMessage,
+        },
       }));
       return;
     }
 
+    const requestId = testRequestIdRef.current + 1;
+    testRequestIdRef.current = requestId;
+    testNonceRef.current[channel.id] = requestId;
+    const nonce = requestId;
+
     setTestStates((previous) => ({
       ...previous,
-      [index]: { status: 'loading', text: chineseOnly("测试中...", "테스트 중...") },
+      [channel.id]: {
+        status: 'loading',
+        resolveText: (locale) => locale.testLoadingText,
+      },
     }));
 
     try {
@@ -2462,36 +2443,48 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
         useSavedSecret: shouldUseSavedHermesSecret(channel, maskToken, hasPersistedHermesSecret(channel)),
       });
 
-      const text = result.success
-        ? `连接成功${result.resolvedModel ? ` · ${result.resolvedModel}` : ''}${result.latencyMs ? ` · ${result.latencyMs} ms` : ''}`
-        : buildLlmFailureText(result);
-      const hint = result.success ? undefined : buildLlmTestHint(result);
+      if (!mountedRef.current || testNonceRef.current[channel.id] !== nonce) {
+        return;
+      }
 
       setTestStates((previous) => ({
         ...previous,
-        [index]: {
+        [channel.id]: {
           status: result.success ? 'success' : 'error',
-          text,
-          hint,
+          resolveText: (locale) => (
+            result.success
+              ? locale.testSuccessText(result.resolvedModel, result.latencyMs)
+              : buildLlmFailureText(result, locale)
+          ),
+          resolveHint: result.success
+            ? undefined
+            : (locale) => buildLlmTestHint(result, locale),
         },
       }));
     } catch (error: unknown) {
-      const parsed = getParsedApiError(error);
+      if (!mountedRef.current || testNonceRef.current[channel.id] !== nonce) {
+        return;
+      }
+
       setTestStates((previous) => ({
         ...previous,
-        [index]: { status: 'error', text: parsed.message || chineseOnly("测试失败", "테스트 실패") },
+        [channel.id]: {
+          status: 'error',
+          resolveText: (locale, lang) => getParsedApiError(error, lang).message || locale.testFailureFallback,
+        },
       }));
     }
   };
 
   const handleDiscoverModels = async (channel: ChannelConfig) => {
     if (hasRuntimeOnlyMaskedHermesSecret(channel, maskToken, hasPersistedHermesSecret(channel))) {
+      delete discoveryNonceRef.current[channel.id];
       setDiscoveryStates((previous) => ({
         ...previous,
         [channel.id]: {
           status: 'error',
-          text: RUNTIME_ONLY_HERMES_SECRET_MESSAGE,
-          hint: undefined,
+          resolveText: (locale) => locale.runtimeOnlyHermesSecretMessage,
+          resolveHint: undefined,
           models: previous[channel.id]?.models || [],
         },
       }));
@@ -2507,8 +2500,8 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
       ...previous,
       [channel.id]: {
         status: 'loading',
-        text: chineseOnly("正在获取模型列表...", "모델 목록을 불러오는 중..."),
-        hint: undefined,
+        resolveText: (locale) => locale.discoveryLoadingText,
+        resolveHint: undefined,
         models: previous[channel.id]?.models || [],
       },
     }));
@@ -2523,29 +2516,32 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
         useSavedSecret: shouldUseSavedHermesSecret(channel, maskToken, hasPersistedHermesSecret(channel)),
       });
 
-      if (discoveryNonceRef.current[channel.id] !== nonce) return;
+      if (!mountedRef.current || discoveryNonceRef.current[channel.id] !== nonce) return;
 
       setDiscoveryStates((previous) => ({
         ...previous,
         [channel.id]: {
           status: result.success ? 'success' : 'error',
-          text: result.success
-            ? `已获取 ${result.models.length} 个模型${result.latencyMs ? ` · ${result.latencyMs} ms` : ''}`
-            : buildLlmFailureText(result),
-          hint: result.success ? undefined : getLlmTroubleshootingHint(result.errorCode, result.stage, 'discovery', result.details),
+          resolveText: (locale) => (
+            result.success
+              ? locale.discoverySuccessText(result.models.length, result.latencyMs)
+              : buildLlmFailureText(result, locale)
+          ),
+          resolveHint: result.success
+            ? undefined
+            : (locale) => getLlmTroubleshootingHint(result.errorCode, result.stage, locale, 'discovery', result.details),
           models: result.success ? result.models : (previous[channel.id]?.models || []),
         },
       }));
     } catch (error: unknown) {
-      if (discoveryNonceRef.current[channel.id] !== nonce) return;
+      if (!mountedRef.current || discoveryNonceRef.current[channel.id] !== nonce) return;
 
-      const parsed = getParsedApiError(error);
       setDiscoveryStates((previous) => ({
         ...previous,
         [channel.id]: {
           status: 'error',
-          text: parsed.message || chineseOnly("获取模型失败", "모델 목록을 불러오지 못했습니다"),
-          hint: undefined,
+          resolveText: (locale, lang) => getParsedApiError(error, lang).message || locale.discoveryFailureFallback,
+          resolveHint: undefined,
           models: previous[channel.id]?.models || [],
         },
       }));
@@ -2564,8 +2560,8 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
           ...current,
           selected,
           status: current.status === 'loading' ? current.status : 'idle',
-          text: current.status === 'loading' ? current.text : undefined,
-          hint: current.status === 'loading' ? current.hint : undefined,
+          resolveText: current.status === 'loading' ? current.resolveText : undefined,
+          resolveHint: current.status === 'loading' ? current.resolveHint : undefined,
           results: current.status === 'loading' ? current.results : {},
         },
       };
@@ -2579,13 +2575,14 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
     if (selected.length === 0) return;
 
     if (hasRuntimeOnlyMaskedHermesSecret(channel, maskToken, hasPersistedHermesSecret(channel))) {
+      delete capabilityNonceRef.current[channel.id];
       setCapabilityStates((previous) => ({
         ...previous,
         [channel.id]: {
           selected,
           status: 'error',
-          text: RUNTIME_ONLY_HERMES_SECRET_MESSAGE,
-          hint: undefined,
+          resolveText: (locale) => locale.runtimeOnlyHermesSecretMessage,
+          resolveHint: undefined,
           results: {},
         },
       }));
@@ -2602,8 +2599,8 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
       [channel.id]: {
         selected,
         status: 'loading',
-        text: chineseOnly("正在检测运行时能力...", "실행 기능을 확인하는 중..."),
-        hint: undefined,
+        resolveText: (locale) => locale.capabilityCheckingText,
+        resolveHint: undefined,
         results: {},
       },
     }));
@@ -2621,7 +2618,7 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
         useSavedSecret: shouldUseSavedHermesSecret(channel, maskToken, hasPersistedHermesSecret(channel)),
       });
 
-      if (capabilityNonceRef.current[channel.id] !== nonce) return;
+      if (!mountedRef.current || capabilityNonceRef.current[channel.id] !== nonce) return;
 
       const capabilityResults = result.capabilityResults || {};
       const hasFailure = Object.values(capabilityResults).some((item) => item?.status === 'failed');
@@ -2631,39 +2628,42 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
         [channel.id]: {
           selected,
           status: hasFailure || hasSkipped || !result.success ? 'error' : 'success',
-          text: Object.keys(capabilityResults).length > 0
-            ? summarizeCapabilityResults(capabilityResults)
-            : result.success
-              ? chineseOnly("未返回能力检测结果", "기능 테스트 결과가 없습니다")
-              : buildLlmFailureText(result),
-          hint: getFirstCapabilityHint(capabilityResults)
-            || (!result.success ? buildLlmTestHint(result) : undefined),
+          resolveText: (locale) => (
+            Object.keys(capabilityResults).length > 0
+              ? summarizeCapabilityResults(capabilityResults, locale)
+              : result.success
+                ? locale.capabilityNoResultsText
+                : buildLlmFailureText(result, locale)
+          ),
+          resolveHint: (locale) => (
+            getFirstCapabilityHint(capabilityResults, locale)
+            || (!result.success ? buildLlmTestHint(result, locale) : undefined)
+          ),
           results: capabilityResults,
         },
       }));
     } catch (error: unknown) {
-      if (capabilityNonceRef.current[channel.id] !== nonce) return;
+      if (!mountedRef.current || capabilityNonceRef.current[channel.id] !== nonce) return;
 
-      const parsed = getParsedApiError(error);
       setCapabilityStates((previous) => ({
         ...previous,
         [channel.id]: {
           selected,
           status: 'error',
-          text: parsed.message || chineseOnly("能力检测失败", "기능 테스트 실패"),
-          hint: undefined,
+          resolveText: (locale, lang) => getParsedApiError(error, lang).message || locale.capabilityFailureFallback,
+          resolveHint: undefined,
           results: {},
         },
       }));
     }
   };
 
-  const toggleKeyVisibility = (index: number, nextVisible: boolean) => {
-    setVisibleKeys((previous) => ({ ...previous, [index]: nextVisible }));
+  const toggleKeyVisibility = (channelId: string, nextVisible: boolean) => {
+    setVisibleKeys((previous) => ({ ...previous, [channelId]: nextVisible }));
   };
 
-  const toggleExpand = (index: number) => {
-    setExpandedRows((previous) => ({ ...previous, [index]: !previous[index] }));
+  const toggleExpand = (channelId: string) => {
+    setExpandedRows((previous) => ({ ...previous, [channelId]: !previous[channelId] }));
   };
 
   const setPrimaryModel = (value: string) => {
@@ -2695,14 +2695,14 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
       >
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <h3 className="text-base font-semibold text-foreground">{chineseOnly("AI 模型配置", "AI 모델 설정")}</h3>
-            <Badge variant="info" className="settings-accent-badge">{chineseOnly("渠道管理", "채널 관리")}</Badge>
+            <h3 className="text-base font-semibold text-foreground">{text.headerTitle}</h3>
+            <Badge variant="info" className="settings-accent-badge">{text.headerBadge}</Badge>
           </div>
           <p className="text-xs text-muted-text">
-            {chineseOnly("添加服务商渠道后可自动获取模型列表并多选，也可继续手动填写。配置会自动同步到 .env 文件。", "서비스 제공자 채널을 추가한 뒤 모델 목록을 불러와 선택하거나 직접 입력할 수 있습니다. 설정은 .env 파일에 저장됩니다.")}
+            {text.headerDesc}
           </p>
         </div>
-        <span className="text-xs text-muted-text">{isCollapsed ? chineseOnly("▶ 展开", "▶ 펼치기") : chineseOnly("▼ 收起", "▼ 접기")}</span>
+        <span className="text-xs text-muted-text">{isCollapsed ? text.expandLabel : text.collapseLabel}</span>
       </button>
 
       {!isCollapsed ? (
@@ -2710,14 +2710,14 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
           <div className="rounded-[1.35rem] border border-[var(--settings-border)] bg-[var(--settings-surface)] p-4 shadow-soft-card">
             <div className="mb-3 flex items-center justify-between">
               <div>
-                <h4 className="text-sm font-medium text-foreground">{chineseOnly("快速添加渠道", "채널 빠른 추가")}</h4>
-                <p className="mt-1 text-xs text-secondary-text">{chineseOnly("先选择预设服务商，再一键创建配置草稿。", "서비스 제공자 프리셋을 선택해 설정 초안을 만드세요.")}</p>
+                <h4 className="text-sm font-medium text-foreground">{text.quickAddTitle}</h4>
+                <p className="mt-1 text-xs text-secondary-text">{text.quickAddDesc}</p>
               </div>
-              <Badge variant="default" className="border-[var(--settings-border)] bg-[var(--settings-surface-hover)] text-muted-text">{chineseOnly(`${channels.length} 个渠道`, `채널 ${channels.length}개`)}</Badge>
+              <Badge variant="default" className="border-[var(--settings-border)] bg-[var(--settings-surface-hover)] text-muted-text">{text.channelCountBadge(channels.length)}</Badge>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Button type="button" variant="settings-primary" className="whitespace-nowrap" disabled={busy} onClick={addChannel}>
-                {chineseOnly("+ 添加渠道", "+ 채널 추가")}
+                {text.addChannelButton}
               </Button>
               <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:flex-1">
                 <Select
@@ -2725,10 +2725,10 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
                   onChange={setAddPreset}
                   options={LLM_PROVIDER_TEMPLATES.map((preset) => ({
                     value: preset.channelId,
-                    label: preset.label,
+                    label: getProviderTemplateLabel(preset, language),
                   }))}
                   disabled={busy}
-                  placeholder={chineseOnly("选择服务商", "서비스 제공자 선택")}
+                  placeholder={text.selectProviderPlaceholder}
                   className="min-w-0 flex-1"
                 />
                 {registration ? (
@@ -2747,16 +2747,16 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
 
           <div className="space-y-2">
             <div className="flex items-center justify-between px-1">
-              <span className="text-xs font-medium uppercase tracking-wider text-muted-text">{chineseOnly("渠道列表", "채널 목록")}</span>
+              <span className="text-xs font-medium uppercase tracking-wider text-muted-text">{text.channelListTitle}</span>
               {channels.length > 0 ? (
-                <span className="text-[10px] text-muted-text">{channels.filter((c) => c.enabled).length}/{channels.length} {chineseOnly("已启用", "활성화됨")}</span>
+                <span className="text-[10px] text-muted-text">{text.enabledChannelsSummary(channels.filter((c) => c.enabled).length, channels.length)}</span>
               ) : null}
             </div>
 
             {channels.length === 0 ? (
               <div className="settings-surface-overlay-muted rounded-[1.35rem] border border-dashed settings-border-strong px-4 py-10 text-center">
-                <p className="text-sm font-medium text-secondary-text">{chineseOnly("还没有渠道", "설정된 채널 없음")}</p>
-                <p className="mt-1 text-xs text-muted-text">{chineseOnly("选择服务商预设后点击“添加渠道”即可开始配置。", "서비스 제공자 프리셋을 선택하고 ‘채널 추가’를 누르세요.")}</p>
+                <p className="text-sm font-medium text-secondary-text">{text.emptyChannelsTitle}</p>
+                <p className="mt-1 text-xs text-muted-text">{text.emptyChannelsDesc}</p>
               </div>
             ) : channels.map((channel, index) => (
               <ChannelRow
@@ -2764,9 +2764,9 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
                 channel={channel}
                 index={index}
                 busy={busy}
-                visibleKey={Boolean(visibleKeys[index])}
-                expanded={Boolean(expandedRows[index])}
-                testState={testStates[index]}
+                visibleKey={Boolean(visibleKeys[channel.id])}
+                expanded={Boolean(expandedRows[channel.id])}
+                testState={testStates[channel.id]}
                 discoveryState={discoveryStates[channel.id]}
                 capabilityState={capabilityStates[channel.id]}
                 modelProviderPrefixes={modelProviderPrefixSet}
@@ -2774,7 +2774,7 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
                 onRemove={removeChannel}
                 onToggleExpand={toggleExpand}
                 onToggleKeyVisibility={toggleKeyVisibility}
-                onTest={(ch, idx) => void handleTest(ch, idx)}
+                onTest={(ch) => void handleTest(ch)}
                 onDiscoverModels={(channel) => void handleDiscoverModels(channel)}
                 onToggleCapability={toggleCapability}
                 onCheckCapabilities={(channel) => void handleCapabilityCheck(channel)}
@@ -2786,14 +2786,14 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
             <div className="rounded-[1.35rem] border border-[var(--settings-border)] bg-[var(--settings-surface)] p-4 shadow-soft-card">
               <div className="mb-4 flex items-center justify-between">
                 <div>
-                  <span className="settings-accent-text text-xs font-medium uppercase tracking-wider">{chineseOnly("运行时参数", "실행 설정")}</span>
-                  <p className="mt-1 text-[11px] text-muted-text">{chineseOnly("主模型、备选模型、Vision 与 Temperature 会直接写入运行时配置。", "주 모델, 대체 모델, Vision 및 Temperature 설정을 실행 구성에 저장합니다.")}</p>
+                  <span className="settings-accent-text text-xs font-medium uppercase tracking-wider">{text.runtimeSectionTitle}</span>
+                  <p className="mt-1 text-[11px] text-muted-text">{text.runtimeSectionDesc}</p>
                 </div>
-                <Badge variant="default" className="border-[var(--settings-border)] bg-[var(--settings-surface-hover)] text-muted-text">Runtime</Badge>
+                <Badge variant="default" className="border-[var(--settings-border)] bg-[var(--settings-surface-hover)] text-muted-text">{text.runtimeBadge}</Badge>
               </div>
               <div className="mb-4">
                 <HelpLabel
-                  label="Temperature"
+                  label={text.temperatureLabel}
                   fieldKey="LLM_TEMPERATURE"
                   helpKey="settings.llm_channel.temperature"
                   examples={['LLM_TEMPERATURE=0.2', 'LLM_TEMPERATURE=0.7']}
@@ -2813,30 +2813,30 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
                   <span className="w-8 text-right text-sm text-secondary-text">{runtimeConfig.temperature}</span>
                 </div>
                 <p className="mt-1 text-[11px] text-secondary-text">
-                  {chineseOnly("控制模型输出随机性，0 为确定性输出，2 为最大随机性，推荐 0.7。", "모델 출력의 무작위성을 조절합니다. 0이 가장 낮고 2가 가장 높으며 권장값은 0.7입니다.")}
+                  {text.temperatureDesc}
                 </p>
               </div>
 
               {availableModels.length === 0 ? (
                 <div className="rounded-xl border border-dashed settings-border-strong settings-surface-overlay-soft px-3 py-2 text-xs text-muted-text">
-                  {chineseOnly("先添加至少一个已启用渠道并填写模型，下面的主模型 / 备选模型 / Vision 选项才会出现。", "채널을 하나 이상 활성화하고 모델을 입력하면 주 모델, 대체 모델, Vision 옵션이 표시됩니다.")}
+                  {text.noAvailableModelsNotice}
                 </div>
               ) : (
                 <div className="space-y-4">
                   <div>
                     <HelpLabel
                       htmlFor="runtime-primary-model"
-                      label={chineseOnly("主模型", "주 모델")}
+                      label={text.primaryModelLabel}
                       fieldKey="LITELLM_MODEL"
                       helpKey="settings.llm_channel.primary_model"
-                      examples={['LITELLM_MODEL=deepseek/deepseek-v4-flash']}
+                      examples={['LITELLM_MODEL=deepseek/deepseek-flash']}
                       compact
                     />
                     <Select
                       id="runtime-primary-model"
                       value={runtimeConfig.primaryModel}
                       onChange={setPrimaryModel}
-                      options={buildModelOptions(availableModels, runtimeConfig.primaryModel, chineseOnly("自动（使用第一个可用模型）", "자동(첫 번째 사용 가능한 모델)"))}
+                      options={buildModelOptions(availableModels, runtimeConfig.primaryModel, text.primaryModelAutoOption, text)}
                       disabled={busy}
                       placeholder=""
                     />
@@ -2845,7 +2845,7 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
                   <div>
                     <HelpLabel
                       htmlFor="runtime-agent-primary-model"
-                      label={chineseOnly("Agent 主模型", "Agent 주 모델")}
+                      label={text.agentPrimaryModelLabel}
                       fieldKey="AGENT_LITELLM_MODEL"
                       helpKey="settings.llm_channel.agent_primary_model"
                       examples={['AGENT_LITELLM_MODEL=deepseek/deepseek-v4-pro']}
@@ -2861,7 +2861,8 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
                       options={buildModelOptions(
                         agentSafeModels,
                         agentSelectedModelForOptions,
-                        chineseOnly("自动（继承普通分析主模型）", "자동(일반 분석 주 모델 사용)"),
+                        text.agentPrimaryModelAutoOption,
+                        text,
                       )}
                       disabled={busy}
                       placeholder=""
@@ -2870,7 +2871,7 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
 
                   <div>
                     <HelpLabel
-                      label={chineseOnly("备选模型", "대체 모델")}
+                      label={text.fallbackModelsLabel}
                       fieldKey="LITELLM_FALLBACK_MODELS"
                       helpKey="settings.llm_channel.fallback_models"
                       examples={['LITELLM_FALLBACK_MODELS=deepseek/deepseek-v4-pro,gemini/gemini-3.5-flash-lite']}
@@ -2891,14 +2892,14 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
                       ))}
                     </div>
                     <p className="mt-1 text-[11px] text-secondary-text">
-                      {chineseOnly("备选模型只会在主模型失败时使用。主模型不会重复加入备选模型。", "주 모델이 실패하면 대체 모델을 사용합니다.")}
+                      {text.fallbackModelsDesc}
                     </p>
                   </div>
 
                   <div>
                     <HelpLabel
                       htmlFor="runtime-vision-model"
-                      label={chineseOnly("Vision 模型", "Vision 모델")}
+                      label={text.visionModelLabel}
                       fieldKey="VISION_MODEL"
                       helpKey="settings.llm_channel.vision_model"
                       examples={['VISION_MODEL=gemini/gemini-4-hydrogen']}
@@ -2911,7 +2912,8 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
                       options={buildModelOptions(
                         visionSafeModels,
                         visionSelectedModelForOptions,
-                        chineseOnly("自动（跟随 Vision 默认逻辑）", "자동(Vision 기본 설정 사용)"),
+                        text.visionModelAutoOption,
+                        text,
                       )}
                       disabled={busy}
                       placeholder=""
@@ -2923,10 +2925,7 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
           ) : (
             <InlineAlert
               variant="warning"
-              message={chineseOnly(
-                '检测到已配置高级模型路由 YAML：此处仅管理渠道条目和基础连接信息。运行时主模型 / 备选模型 / Vision / Temperature 仍由下方通用字段决定；若 YAML 解析成功，则以其中的路由与可用模型声明为准，本配置不会覆盖 YAML 文件本身。',
-                '고급 모델 라우팅 YAML이 설정되어 있습니다. 여기서는 채널과 연결 정보만 관리합니다. 주 모델, 대체 모델, Vision, Temperature는 아래 설정을 따르며 YAML을 읽을 수 있으면 그 안의 경로와 모델이 우선합니다.',
-              )}
+              message={text.yamlActiveNotice}
               className="rounded-[1.35rem] px-4 py-3 text-xs shadow-none"
             />
           )}
@@ -2939,9 +2938,9 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
               disabled={busy || !hasChanges}
               onClick={() => void handleSave()}
             >
-              {isSaving ? chineseOnly("保存中...", "저장 중...") : managesRuntimeConfig ? chineseOnly("保存 AI 配置", "AI 설정 저장") : chineseOnly("保存渠道配置", "채널 설정 저장")}
+              {isSaving ? text.savingButton : managesRuntimeConfig ? text.saveAiConfigButton : text.saveChannelsButton}
             </Button>
-            {!hasChanges ? <span className="text-xs text-muted-text">{chineseOnly("当前没有未保存的改动", "저장할 변경 사항 없음")}</span> : null}
+            {!hasChanges ? <span className="text-xs text-muted-text">{text.noUnsavedChanges}</span> : null}
           </div>
 
           {saveMessage?.type === 'success' ? (
@@ -2955,7 +2954,7 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
           {saveWarnings.length > 0 ? (
             <InlineAlert
               variant="warning"
-              title={chineseOnly("保存后提示", "저장 후 안내")}
+              title={text.saveWarningsTitle}
               message={(
                 <div className="space-y-1">
                   {saveWarnings.map((warning) => (

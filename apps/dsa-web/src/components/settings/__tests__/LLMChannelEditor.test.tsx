@@ -3385,12 +3385,12 @@ describe('LLMChannelEditor', () => {
       expect(screen.getByText('AI configuration saved')).toBeInTheDocument();
       expect(screen.getByTestId('channel-editor-surface').textContent).not.toMatch(cjkPattern);
 
-      // Switch back to ZH after completion -> all 4 settled results must re-render in ZH
+      // Switch from EN to KO after completion; settled results should re-localize.
       fireEvent.click(screen.getByRole('button', { name: 'Switch UI language' }));
-      expect(await screen.findByText('连接成功 · gpt-6.1-sol · 42 ms')).toBeInTheDocument();
-      expect(screen.getByText('已获取 2 个模型 · 18 ms')).toBeInTheDocument();
-      expect(screen.getByText('能力检测完成：1 通过 / 0 失败 / 0 跳过')).toBeInTheDocument();
-      expect(screen.getByText('AI 配置已保存')).toBeInTheDocument();
+      expect(await screen.findByText('연결 성공 · gpt-6.1-sol · 42 ms')).toBeInTheDocument();
+      expect(screen.getByText('모델 2개 가져옴 · 18 ms')).toBeInTheDocument();
+      expect(screen.getByText('기능 점검 완료: 1 통과 / 0 실패 / 0 건너뜀')).toBeInTheDocument();
+      expect(screen.getByText('AI 설정을 저장했습니다')).toBeInTheDocument();
     });
   });
 

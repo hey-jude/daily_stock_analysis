@@ -396,20 +396,71 @@ class MainScheduleModeTestCase(unittest.TestCase):
         config = self._make_config(log_level="INFO")
 
         class BusySocket:
+            def setsockopt(self, level, option, value):
+                pass
+
             def bind(self, address):
                 raise OSError("address already in use")
 
             def close(self):
                 pass
 
-        with patch("socket.socket", return_value=BusySocket()) as socket_factory, \
+        with patch("main._API_PORT_PROBE_RETRY_TIMEOUT_SECONDS", 0), \
+             patch("main._describe_api_port_owner", return_value="; listeners: python 1234"), \
+             patch("socket.socket", return_value=BusySocket()) as socket_factory, \
              patch("threading.Thread") as thread_cls:
             with self.assertRaises(RuntimeError) as caught:
                 main.start_api_server("127.0.0.1", 8000, config)
 
         socket_factory.assert_called_once_with(socket.AF_INET, socket.SOCK_STREAM)
         self.assertIn("127.0.0.1:8000", str(caught.exception))
+        self.assertIn("listeners: python 1234", str(caught.exception))
         thread_cls.assert_not_called()
+
+    def test_api_port_probe_retries_while_previous_server_releases_port(self) -> None:
+        attempts = []
+
+        class FlakySocket:
+            def setsockopt(self, level, option, value):
+                pass
+
+            def bind(self, address):
+                attempts.append(address)
+                if len(attempts) == 1:
+                    raise OSError("address already in use")
+
+            def close(self):
+                pass
+
+        with patch("socket.socket", return_value=FlakySocket()), \
+             patch("main.time.sleep") as sleep:
+            main._probe_api_port("127.0.0.1", 8000)
+
+        self.assertEqual(attempts, [("127.0.0.1", 8000), ("127.0.0.1", 8000)])
+        sleep.assert_called_once_with(main._API_PORT_PROBE_RETRY_INTERVAL_SECONDS)
+
+    def test_api_port_probe_uses_reuseaddr_like_uvicorn(self) -> None:
+        observed = {}
+
+        class ProbeSocket:
+            def setsockopt(self, level, option, value):
+                observed["setsockopt"] = (level, option, value)
+
+            def bind(self, address):
+                observed["bind"] = address
+
+            def close(self):
+                pass
+
+        with patch("socket.socket", return_value=ProbeSocket()):
+            main._probe_api_port("127.0.0.1", 8000)
+
+        self.assertEqual(observed["bind"], ("127.0.0.1", 8000))
+        if os.name != "nt":
+            self.assertEqual(
+                observed["setsockopt"],
+                (socket.SOL_SOCKET, socket.SO_REUSEADDR, 1),
+            )
 
     def test_start_api_server_fails_when_uvicorn_background_startup_fails(self) -> None:
         config = self._make_config(log_level="INFO")
@@ -432,6 +483,9 @@ class MainScheduleModeTestCase(unittest.TestCase):
             Server = _FakeUvicornServer
 
         class _UnusedSocket:
+            def setsockopt(self, level, option, value):
+                pass
+
             def bind(self, address):
                 pass
 
@@ -473,6 +527,9 @@ class MainScheduleModeTestCase(unittest.TestCase):
                     raise TypeError("install_signal_handlers is unsupported")
 
         class _UnusedSocket:
+            def setsockopt(self, level, option, value):
+                pass
+
             def bind(self, address):
                 pass
 

@@ -41,11 +41,15 @@ from src.config import (
     resolve_news_window_days,
 )
 from src.core.stock_execution_context import get_current_stock_cancellation, raise_if_stock_cancelled
+from src.data.stock_index_loader import get_korean_stock_search_names
 from src.data.stock_mapping import (
+    STOCK_NAME_ALIASES,
     canonicalize_foreign_stock_code,
     foreign_stock_english_aliases,
 )
+from src.services.market_symbol_utils import is_kr_suffix_symbol
 from src.services.run_diagnostics import record_provider_run, record_provider_run_started
+from src.report_language import normalize_report_language
 
 logger = logging.getLogger(__name__)
 
@@ -287,6 +291,28 @@ class SearchResponse:
             lines.append(f"\n{i}. {result.to_text()}")
         
         return "\n".join(lines)
+
+
+
+def _display_search_query(query: str) -> str:
+    """Localize built-in phrases for logs while keeping the provider query intact."""
+    translations = {
+        "美股 大盘": "미국 주식 시장",
+        "韩国股市 KOSPI": "한국 주식 시장 KOSPI",
+        "KOSPI KOSDAQ 行情": "KOSPI KOSDAQ 시세",
+        "最新 新闻 重大 事件": "최신 뉴스 주요 사건",
+        "研报 目标价 评级 深度分析": "리서치 보고서 목표 주가 투자의견 심층 분석",
+        "减持 处罚 违规 诉讼 利空 风险": "지분 매각 제재 위반 소송 악재 위험",
+        "公司公告 重要公告 上交所 深交所 cninfo": "기업 공시 주요 공시 상하이거래소 선전거래소 cninfo",
+        "业绩预告 财报 营收 净利润 同比增长": "실적 전망 재무제표 매출 순이익 전년 대비 성장",
+        "所在行业 竞争对手 市场份额 行业前景": "업종 경쟁사 시장점유율 업종 전망",
+    }
+    for source, translated in translations.items():
+        if query == source:
+            return translated
+        if query.endswith(f" {source}"):
+            return f"{query[:-len(source)]}{translated}"
+    return query
 
 
 class BaseSearchProvider(ABC):
@@ -628,8 +654,9 @@ class SerpAPISearchProvider(BaseSearchProvider):
         "resource_file",
     }
     
-    def __init__(self, api_keys: List[str]):
+    def __init__(self, api_keys: List[str], report_language: str = "zh"):
         super().__init__(api_keys, "SerpAPI")
+        self.report_language = normalize_report_language(report_language)
     
     def _do_search(self, query: str, api_key: str, max_results: int, days: int = 7) -> SearchResponse:
         """执行 SerpAPI 搜索"""
@@ -657,13 +684,18 @@ class SerpAPISearchProvider(BaseSearchProvider):
                 tbs = "qdr:y"  # 过去一年
 
             # 使用 Google 搜索 (获取 Knowledge Graph, Answer Box 等)
+            google_domain, hl, gl = {
+                "zh": ("google.com.hk", "zh-cn", "cn"),
+                "en": ("google.com", "en", "us"),
+                "ko": ("google.co.kr", "ko", "kr"),
+            }[self.report_language]
             params = {
                 "engine": "google",
                 "q": query,
                 "api_key": api_key,
-                "google_domain": "google.com.hk", # 使用香港谷歌，中文支持较好
-                "hl": "zh-cn",  # 中文界面
-                "gl": "cn",     # 中国地区偏好
+                "google_domain": google_domain,
+                "hl": hl,
+                "gl": gl,
                 "tbs": tbs,     # 时间范围限制
                 "num": max_results # 请求的结果数量，注意：Google API有时不严格遵守
             }
@@ -2438,6 +2470,7 @@ class SearchService:
         searxng_timeout_seconds: Optional[int] = None,
         news_max_age_days: int = 3,
         news_strategy_profile: str = "short",
+        report_language: str = "zh",
     ):
         """
         初始化搜索服务
@@ -2466,6 +2499,7 @@ class SearchService:
             "searxng_timeout_seconds": searxng_timeout_seconds,
             "news_max_age_days": int(news_max_age_days),
             "news_strategy_profile": news_strategy_profile,
+            "report_language": normalize_report_language(report_language),
         }
         self._providers: List[BaseSearchProvider] = []
         self.news_max_age_days = max(1, news_max_age_days)
@@ -2494,17 +2528,17 @@ class SearchService:
         # 2. Tavily（免费额度更多，每月 1000 次）
         if tavily_keys:
             self._providers.append(TavilySearchProvider(tavily_keys))
-            logger.info(f"Configured Tavily search with {len(tavily_keys)} API key(s)")
+            logger.info("Configured Tavily search with %d API key(s)", len(tavily_keys))
 
         # 3. Brave Search（隐私优先，全球覆盖）
         if brave_keys:
             self._providers.append(BraveSearchProvider(brave_keys))
-            logger.info(f"Configured Brave search with {len(brave_keys)} API key(s)")
+            logger.info("Configured Brave search with %d API key(s)", len(brave_keys))
 
         # 4. SerpAPI 作为备选（每月 100 次）
         if serpapi_keys:
-            self._providers.append(SerpAPISearchProvider(serpapi_keys))
-            logger.info(f"Configured SerpAPI search with {len(serpapi_keys)} API key(s)")
+            self._providers.append(SerpAPISearchProvider(serpapi_keys, report_language=report_language))
+            logger.info("Configured SerpAPI search with %d API key(s)", len(serpapi_keys))
 
         # 5. Anspire Search（可选，位于 SerpAPI 之后）
         if anspire_keys:
@@ -2611,12 +2645,15 @@ class SearchService:
         """A 股或中文名称/关键词场景下优先中文资讯。
 
         Only returns True when there is a positive Chinese signal:
-        Chinese characters in keywords/stock_name, or a 6-digit A-stock code.
+        Chinese characters in explicit keywords, or (outside the Korean market)
+        a Chinese stock name or a 6-digit A-stock code.
         Avoids false positives for non-foreign but English contexts like
         ``stock_code="market", stock_name="US market"``.
         """
         if any(cls._contains_chinese_text(keyword) for keyword in (focus_keywords or [])):
             return True
+        if is_kr_suffix_symbol(stock_code):
+            return False
         if cls._contains_chinese_text(stock_name):
             return True
         # Positive A-stock identification: 6-digit numeric codes (e.g. 600519)
@@ -3260,7 +3297,15 @@ class SearchService:
                         add_reason(f"链接命中股票代码 {term}")
                         break
 
-        for term in cls._company_identity_terms(stock_name):
+        canonical_code = canonicalize_foreign_stock_code(stock_code)
+        company_names = (
+            stock_name,
+            *get_korean_stock_search_names(stock_code, stock_name),
+            *STOCK_NAME_ALIASES.get(canonical_code, ()),
+        )
+        for term in dict.fromkeys(
+            term for name in company_names for term in cls._company_identity_terms(name)
+        ):
             ambiguous_en = (
                 not cls._contains_chinese_text(term)
                 and term.lower() in cls._AMBIGUOUS_EN_COMPANY_NAMES
@@ -4287,6 +4332,9 @@ class SearchService:
         if focus_keywords:
             # 如果提供了关键词，直接使用关键词作为查询
             query = " ".join(focus_keywords)
+        elif is_kr_suffix_symbol(stock_code):
+            names = " ".join(get_korean_stock_search_names(stock_code, stock_name))
+            query = f"{names} {stock_code} 최신 뉴스 주요 사건"
         elif prefer_chinese:
             # 指数 target 的 stock_code 可能为空（Agent 工具 _resolve_search_subject
             # 有意只传显示名），空 code 直接省略，避免拼出 "上证50  股票" 双空格。
@@ -4569,7 +4617,9 @@ class SearchService:
             SearchResponse 对象
         """
         if event_types is None:
-            if self._is_foreign_stock(stock_code):
+            if is_kr_suffix_symbol(stock_code):
+                event_types = ["실적 발표", "지분 매각 공시", "분기 실적"]
+            elif self._is_foreign_stock(stock_code):
                 event_types = ["earnings report", "insider selling", "quarterly results"]
             else:
                 event_types = ["年报预告", "减持公告", "业绩快报"]
@@ -4581,6 +4631,8 @@ class SearchService:
         effective_name = english_aliases[0] if english_aliases else stock_name
 
         # 构建针对性查询
+        if is_kr_suffix_symbol(stock_code):
+            effective_name = " ".join(get_korean_stock_search_names(stock_code, stock_name))
         event_query = " OR ".join(event_types)
         query = f"{effective_name} ({event_query})"
         cache_key = self._cache_key(
@@ -4693,6 +4745,58 @@ class SearchService:
                         if is_index_etf else f"{effective_name} industry competitors market share outlook"
                     ),
                     'desc': 'industry analysis',
+                    'tavily_topic': None,
+                    'strict_freshness': False,
+                },
+            ]
+        elif is_kr_suffix_symbol(stock_code):
+            names = " ".join(get_korean_stock_search_names(stock_code, stock_name))
+            search_dimensions = [
+                {
+                    'name': 'latest_news',
+                    'query': f"{names} {stock_code} 최신 뉴스 주요 사건",
+                    'tavily_topic': 'news',
+                    'strict_freshness': True,
+                },
+                {
+                    'name': 'market_analysis',
+                    'query': f"{names} 증권사 리포트 목표주가 투자의견",
+                    'tavily_topic': None,
+                    'strict_freshness': False,
+                },
+                {
+                    'name': 'risk_check',
+                    'query': (
+                        f"{names} 지수 추이 추적 오차 순자산가치"
+                        if is_index_etf else f"{names} 지분 매각 제재 위반 소송 악재"
+                    ),
+                    'tavily_topic': None if is_index_etf else 'news',
+                    'strict_freshness': not is_index_etf,
+                },
+                {
+                    'name': 'announcements',
+                    'query': (
+                        f"{names} {stock_code} 공시 지수 편입 편출"
+                        if is_index_etf else f"{names} {stock_code} 주요 공시 DART KRX"
+                    ),
+                    'tavily_topic': 'news',
+                    'strict_freshness': True,
+                },
+                {
+                    'name': 'earnings',
+                    'query': (
+                        f"{names} 지수 구성 종목 순자산가치 추적 성과"
+                        if is_index_etf else f"{names} 실적 전망 매출 영업이익 순이익"
+                    ),
+                    'tavily_topic': None,
+                    'strict_freshness': False,
+                },
+                {
+                    'name': 'industry',
+                    'query': (
+                        f"{names} 지수 구성 종목 업종 비중"
+                        if is_index_etf else f"{names} 업종 전망 경쟁사 시장점유율"
+                    ),
                     'tavily_topic': None,
                     'strict_freshness': False,
                 },
@@ -5187,6 +5291,7 @@ def get_search_service() -> SearchService:
                     searxng_timeout_seconds=getattr(config, "searxng_timeout_seconds", None),
                     news_max_age_days=config.news_max_age_days,
                     news_strategy_profile=getattr(config, "news_strategy_profile", "short"),
+                    report_language=getattr(config, "report_language", "zh"),
                 )
     
     return _search_service

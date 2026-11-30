@@ -2258,6 +2258,19 @@ class SearchNewsFreshnessTestCase(unittest.TestCase):
                 aliases = SearchService._foreign_english_query_terms(code, name)
                 self.assertEqual(aliases, ())
 
+    def test_legacy_chinese_names_remain_news_identity_terms(self) -> None:
+        fresh = datetime.now().date().isoformat()
+        for code, name, headline in (
+            ("AAPL", "애플", "苹果公司公布季度业绩"),
+            ("TSLA", "테슬라", "特斯拉扩大交付量"),
+            ("BABA", "알리바바그룹홀딩", "阿里巴巴集团公布季度业绩"),
+        ):
+            with self.subTest(stock_code=code):
+                scored = SearchService._score_news_relevance(
+                    _result(headline, fresh), stock_code=code, stock_name=name
+                )
+                self.assertEqual(scored.relevance_category, "direct_company_news")
+
     def test_score_news_relevance_english_alias_for_chinese_display_name(self) -> None:
         """massif-01 blocker 2: English alias must enable English-news matching."""
         fresh = datetime.now().date().isoformat()

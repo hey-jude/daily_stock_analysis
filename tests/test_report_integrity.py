@@ -504,6 +504,7 @@ class TestIntegrityRetryPrompt(unittest.TestCase):
         self.assertIn("dashboard.core_conclusion.one_sentence", prompt)
 
 
+
 class TestSniperPriceSanityChecks(unittest.TestCase):
     """Deterministic sniper-point sanity checks and full downstream exit visibility."""
 
@@ -815,3 +816,13 @@ class TestSniperPriceSanityChecks(unittest.TestCase):
                 sanity = result.dashboard["data_perspective"]["price_sanity"]
                 self.assertEqual(sanity["ideal_buy"], expected)
                 self.assertEqual(sanity["inverted"], expected == 110.0)
+
+        self.assertIn("整个响应必须且只能是一个完整 JSON 对象", prompt)
+
+    def test_retry_prompt_requires_one_json_object_for_english_and_korean(self) -> None:
+        with patch.object(GeminiAnalyzer, "_init_litellm", return_value=None):
+            analyzer = GeminiAnalyzer()
+        for language in ("en", "ko"):
+            prompt = analyzer._build_integrity_retry_prompt("base", "{}", [], report_language=language)
+            self.assertIn("exactly one complete JSON object", prompt)
+            self.assertIn("Do not use Markdown fences", prompt)

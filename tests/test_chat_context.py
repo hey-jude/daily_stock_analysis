@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')
 from src.agent.chat_context import (  # noqa: E402
     SUMMARY_USER_PREFIX,
     VisibleMessage,
+    build_summary_messages,
     _split_protected_tail,
     build_agent_chat_context_bundle,
     build_visible_chat_history,
@@ -66,6 +67,19 @@ def test_disabled_compression_returns_recent_20_messages() -> None:
     assert len(history) == 20
     assert history[0]["content"] == "msg-5"
     assert history[-1]["content"] == "msg-24"
+
+
+def test_summary_prompt_and_synthetic_context_prefix_are_korean_when_requested() -> None:
+    from src.agent.chat_context import build_summary_message
+
+    messages = build_summary_messages("기존 요약", [VisibleMessage(1, "user", "질문")], "ko")
+    synthetic = build_summary_message("요약", "ko")
+
+    assert "## 대화 요약" in messages[0]["content"]
+    assert "기존 누적 요약" in messages[1]["content"]
+    assert "이번 요약에 포함할 새 대화" in messages[1]["content"]
+    assert "系统" not in messages[0]["content"] + messages[1]["content"]
+    assert synthetic["content"].startswith("[시스템 생성 과거 대화 요약")
 
 
 def test_runtime_owned_history_ignores_litellm_compression_and_returns_recent_20() -> None:

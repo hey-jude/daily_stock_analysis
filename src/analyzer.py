@@ -306,6 +306,7 @@ def _legacy_audit_marker_specs(
     add("stock_name", stock_name)
     add("analysis_date", context.get("date"))
     add("market_phase", "## Market Phase Context" if report_language in ("en", "ko") else "## 市场阶段上下文")
+
     add("daily_market_context", "## Daily Market Context" if report_language in ("en", "ko") else "## 大盘环境摘要")
     add("cross_asset_context", "## Cross-Asset Context" if report_language in ("en", "ko") else "## 外围环境与跨资产")
     add("market_structure_context", "## Market Structure Context" if report_language in ("en", "ko") else "## 市场结构上下文")
@@ -3150,6 +3151,22 @@ Output strictly in the following JSON format. This is a complete Decision Dashbo
                 .replace("{default_skill_policy_section}", default_skill_policy_section)
                 .replace("{skills_section}", skills_section)
             )
+        if use_english_template:
+            base_prompt += """
+
+## Response Format (highest priority)
+
+- Return exactly one complete JSON object as the entire response.
+- Do not use Markdown fences, headings, explanations, or any text before or after the JSON object.
+"""
+        else:
+            base_prompt += """
+
+## 响应格式（最高优先级）
+
+- 整个响应必须且只能是一个完整 JSON 对象。
+- 不要使用 Markdown 代码围栏、标题、解释，也不要在 JSON 对象前后输出任何文本。
+"""
         if lang == "en":
             return base_prompt + """
 
@@ -6049,6 +6066,11 @@ Output the complete Decision Dashboard in JSON format."""
             prefix,
             previous_output,
             complement,
+            (
+                "Return exactly one complete JSON object as the entire response. Do not use Markdown fences, headings, explanations, or any text before or after it."
+                if normalize_report_language(report_language) in ("en", "ko")
+                else "整个响应必须且只能是一个完整 JSON 对象；不要使用 Markdown 代码围栏、标题、解释，也不要在 JSON 对象前后输出任何文本。"
+            ),
         ])
 
     def _apply_placeholder_fill(self, result: AnalysisResult, missing_fields: List[str]) -> None:

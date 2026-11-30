@@ -45,6 +45,9 @@ def chat_stock_index(tmp_path, monkeypatch):
         row("00981.HK", "00981", "中芯国际", market="HK"),
         row("005930.KS", "005930.KS", "三星电子", market="KR"),
         row("AAPL", "AAPL", "苹果", market="US"),
+        row("ANT", "ANT", "ANTHROPIC, PBC", market="US", aliases=["Anthropic", "앤트로픽"]),
+        row("SPCX", "SPCX", "SPACE EXPLORATION TECHNOLOGIES CORP", market="US", aliases=["SpaceX", "스페이스X"]),
+        row("SKHY", "SKHY", "SK HYNIX INC. ADR", market="US", aliases=["SK hynix Inc.", "SK하이닉스"]),
     ]
     path = tmp_path / "stocks.index.json"
     path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
@@ -64,6 +67,21 @@ def test_chat_name_lookup_reuses_valid_selected_payload_and_excludes_code_aliase
     assert "sh600519" not in lookup["names"]
     assert "000001.sh" not in lookup["names"]
     assert lookup["index_rows"][0][0] == "sh000001"
+
+
+def test_chat_lookup_resolves_recent_us_ticker_aliases(chat_stock_index):
+    from src.agent.chat_object_decision import object_mentions
+    from src.data import stock_index_loader
+    from src.services.stock_list_parser import default_index_registry
+
+    lookup = stock_index_loader.get_chat_stock_lookup()
+    registry = default_index_registry()
+    for name, code in (("Anthropic", "ANT"), ("앤트로픽", "ANT"),
+                       ("SpaceX", "SPCX"), ("스페이스X", "SPCX"),
+                       ("SK하이닉스", "SKHY")):
+        mentions = object_mentions(name, registry, lookup)
+        assert len(mentions) == 1
+        assert mentions[0].identity.stock_code == code
 
 
 @pytest.fixture
@@ -345,6 +363,40 @@ def test_convergence_real_news_handler_ignores_model_subject_name(db, chat_stock
     )
     assert result[5] is None and result[2] is True
     assert calls == [("600519", "贵州茅台")]
+
+
+def test_korean_stock_scope_accepts_bare_matching_code_for_news(chat_stock_index, monkeypatch):
+    from src.agent.factory import get_tool_registry
+    from src.agent.stock_scope import StockIdentity, StockScope
+    from src.agent.tools import execution, search_tools
+    from src.services.stock_list_parser import default_index_registry
+
+    identity = StockIdentity.from_code("005930.KS", default_index_registry())
+    scope = StockScope(expected_stock_code=identity.stock_code,
+                       allowed_stock_codes={identity.stock_code}, strict=True,
+                       identities=(identity,))
+    calls = []
+
+    def search(code, name, **kwargs):
+        calls.append((code, name))
+        return SimpleNamespace(success=True, results=[], query=f"{code} {name}", provider="fixture")
+
+    monkeypatch.setattr(search_tools, "_get_search_service", lambda: SimpleNamespace(
+        is_available=True, search_stock_news=search,
+    ))
+    registry = get_tool_registry()
+    accepted = execution.execute_runner_tool_call(
+        tool_call=SimpleNamespace(name="search_stock_news", arguments={"stock_code": "005930", "stock_name": "wrong"}),
+        tool_registry=registry, stock_scope=scope,
+    )
+    rejected = execution.execute_runner_tool_call(
+        tool_call=SimpleNamespace(name="search_stock_news", arguments={"stock_code": "005931", "stock_name": "wrong"}),
+        tool_registry=registry, stock_scope=scope,
+    )
+
+    assert accepted[5] is None and accepted[2] is True
+    assert calls == [("005930.KS", "005930.KS")]
+    assert "stock_scope_violation" in rejected[1]
 
 
 @pytest.mark.parametrize("message, expected", [
@@ -802,6 +854,51 @@ def test_service_accepts_unique_names_but_not_client_hints_and_preserves_followu
     assert len(db.get_conversation_messages("service-names")) == 3
 
 
+@pytest.mark.parametrize("message,expected", [
+    ("spcx 분석해줘", "SPCX"),
+    ("ANT 분석해줘", "ANT"),
+    ("skhy 분석해줘", "SKHY"),
+])
+def test_service_accepts_registered_tickers_in_korean_analysis_requests(db, chat_stock_index, message, expected):
+    from src.services.agent_chat_session_service import AgentChatSessionService
+
+    service = AgentChatSessionService(db)
+    turn = _resolve(service, f"ko-ticker-{expected}", message)
+    assert turn.clarification is None
+    assert turn.active_stock_context["stock_code"] == expected
+    assert turn.stock_scope.allowed_stock_codes == {expected}
+
+
+def test_unregistered_lowercase_word_is_not_a_korean_stock_target(db, chat_stock_index):
+    from src.services.agent_chat_session_service import AgentChatSessionService
+
+    turn = _resolve(AgentChatSessionService(db), "ko-unknown", "foobar 분석해줘")
+    assert turn.active_stock_context is None
+    assert turn.stock_scope.allowed_stock_codes == set()
+
+
+def test_lowercase_ticker_is_not_extracted_from_ordinary_prose(chat_stock_index):
+    from src.agent.chat_object_decision import decide_chat_object
+    from src.services.agent_chat_session_service import _stock_lookup
+
+    registry, lookup = _stock_lookup()
+    for message in ("my spcx position", "the word ant appears here"):
+        assert decide_chat_object(message, None, registry, lookup).kind == "maintain"
+
+
+def test_lowercase_registered_ticker_standalone_and_ambiguous_lookup(chat_stock_index):
+    from src.agent.chat_object_decision import decide_chat_object
+    from src.services.agent_chat_session_service import _stock_lookup
+
+    registry, lookup = _stock_lookup()
+    decision = decide_chat_object("spcx", None, registry, lookup)
+    assert decision.kind == "confirm" and decision.target.identity.stock_code == "SPCX"
+
+    ambiguous = dict(lookup, codes=dict(lookup["codes"]))
+    ambiguous["codes"]["SPCX"] = lookup["codes"]["SPCX"] + (("ANT", "wrong", "stock"),)
+    assert decide_chat_object("spcx", None, registry, ambiguous).kind == "clarify"
+
+
 def test_service_name_ambiguity_conflicting_hint_and_explicit_code_priority(db, chat_stock_index):
     from src.services.agent_chat_session_service import AgentChatSessionService
 
@@ -813,6 +910,16 @@ def test_service_name_ambiguity_conflicting_hint_and_explicit_code_priority(db, 
     explicit = _resolve(service, "names-ambiguous", "分析688981中芯国际", context={"stock_code": "600519"})
     assert explicit.clarification is None
     assert explicit.active_stock_context["canonical_id"] == "sh688981"
+
+
+def test_service_clarification_uses_report_language(db, chat_stock_index):
+    from src.services.agent_chat_session_service import AgentChatSessionService
+
+    service = AgentChatSessionService(db)
+    ko = _resolve(service, "lang-clarify-ko", "风险呢", context={"stock_code": "600519", "report_language": "ko"})
+    assert ko.clarification == "이번 논의 대상 주식이나 지수 코드를 명확히 알려 주시거나, 전환 여부를 확인해 주세요."
+    en = _resolve(service, "lang-clarify-en", "风险呢", context={"stock_code": "600519", "report_language": "en"})
+    assert en.clarification == "The discussion target is not confirmed. Please provide the complete stock or index code."
 
 
 def test_service_compare_does_not_select_or_switch_main_object(db, chat_stock_index):
@@ -2359,8 +2466,12 @@ def test_actual_chat_api_full_name_overlap(actual_bundled_chat_api, stream, mess
         assert events[0]["type"] == "accepted"
         assert events[-1]["type"] == "done"
     if code is None:
+        from src.report_language import normalize_report_language
+        from src.services.agent_chat_session_service import _STOCK_CLARIFICATION_TEXT
+
+        expected = _STOCK_CLARIFICATION_TEXT[normalize_report_language(_config.report_language)]["clarify"]
         assert accepted["active_stock_context"] is None
-        assert "请明确提供" in final["content"]
+        assert expected in final["content"]
         assert requests == []
     else:
         assert accepted["active_stock_context"]["stock_code"] == code

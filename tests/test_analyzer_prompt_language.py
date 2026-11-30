@@ -215,7 +215,11 @@ class EnglishStockPromptTemplateTestCase(unittest.TestCase):
 
 
 class EnglishAnalyzeMessagesTestCase(unittest.TestCase):
-    def test_analyze_sends_english_messages_for_ollama_model(self) -> None:
+    def test_analyze_sends_single_json_object_instruction_for_all_languages(self) -> None:
+        for language in ("zh", "en", "ko"):
+            self._assert_analyze_prompt_requires_single_json(language)
+
+    def _assert_analyze_prompt_requires_single_json(self, language: str) -> None:
         analyzer = GeminiAnalyzer.__new__(GeminiAnalyzer)
         analyzer._router = None
         analyzer._litellm_available = True
@@ -228,7 +232,7 @@ class EnglishAnalyzeMessagesTestCase(unittest.TestCase):
             litellm_model="ollama/qwen3:14b",
             litellm_fallback_models=[],
             llm_model_list=[],
-            report_language="en",
+            report_language=language,
             gemini_request_delay=0,
             llm_temperature=0.7,
             report_integrity_enabled=False,
@@ -246,11 +250,20 @@ class EnglishAnalyzeMessagesTestCase(unittest.TestCase):
         with patch.object(analyzer, "_call_litellm", side_effect=_capture):
             analyzer.analyze(_rich_context(), news_context="AAPL headline")
 
-        self.assertEqual(_cjk_chars(captured["system"]), "")
-        self.assertEqual(_cjk_chars(captured["user"]), "")
-        self.assertIn("US stock", captured["system"])
-        self.assertIn("## Output Language (highest priority)", captured["system"])
-        self.assertIn("### Output language requirements (highest priority)", captured["user"])
+        if language in ("en", "ko"):
+            self.assertEqual(_cjk_chars(captured["system"]), "")
+        format_instruction = (
+            "exactly one complete JSON object"
+            if language in ("en", "ko")
+            else "整个响应必须且只能是一个完整 JSON 对象"
+        )
+        self.assertIn(format_instruction, captured["system"])
+        if language in ("en", "ko"):
+            self.assertIn("Do not use Markdown fences", captured["system"])
+            self.assertEqual(_cjk_chars(captured["user"]), "")
+            self.assertIn("US stock", captured["system"])
+            self.assertIn("## Output Language (highest priority)", captured["system"])
+            self.assertIn("### Output language requirements (highest priority)", captured["user"])
 
 
 if __name__ == "__main__":

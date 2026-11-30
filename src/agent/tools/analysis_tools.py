@@ -12,8 +12,72 @@ import math
 from typing import Optional
 
 from src.agent.tools.registry import ToolParameter, ToolDefinition, ToolPolicy
+from src.agent.tools.execution import get_tool_report_language
 
 logger = logging.getLogger(__name__)
+
+
+_KO_LABELS = {
+    "强势多头": "강한 상승세", "多头排列": "정배열", "弱势多头": "약한 상승세",
+    "盘整": "횡보", "弱势空头": "약한 하락세", "空头排列": "역배열", "强势空头": "강한 하락세",
+    "放量上涨": "거래량 증가 상승", "放量下跌": "거래량 증가 하락", "缩量上涨": "거래량 감소 상승",
+    "缩量回调": "거래량 감소 조정", "量能正常": "거래량 보통", "强烈买入": "적극 매수",
+    "买入": "매수", "持有": "보유", "观望": "관망", "卖出": "매도", "强烈卖出": "적극 매도",
+    "零轴上金叉": "0선 위 골든크로스", "金叉": "골든크로스", "多头": "상승세", "上穿零轴": "0선 상향 돌파",
+    "下穿零轴": "0선 하향 돌파", "空头": "하락세", "死叉": "데드크로스", "超买": "과매수",
+    "强势买入": "강한 매수", "中性": "중립", "弱势": "약세", "超卖": "과매도",
+    "放量": "거래량 증가", "缩量": "거래량 감소", "量能平稳": "거래량 안정", "数据不足": "데이터 부족",
+    "未知": "알 수 없음", "多头排列 MA5>MA10>MA20": "정배열 MA5>MA10>MA20",
+    "空头排列 MA5<MA10<MA20": "역배열 MA5<MA10<MA20",
+    "强势多头排列，均线发散上行": "강한 정배열, 이동평균선이 벌어지며 상승",
+    "强势空头排列，均线发散下行": "강한 역배열, 이동평균선이 벌어지며 하락",
+    "弱势多头，MA5>MA10 但 MA10≤MA20": "약한 정배열, MA5>MA10이나 MA10≤MA20",
+    "弱势空头，MA5<MA10 但 MA10≥MA20": "약한 역배열, MA5<MA10이나 MA10≥MA20",
+    "均线缠绕，趋势不明": "이동평균선 혼조, 추세 불명확",
+    "放量上涨，多头力量强劲": "거래량 증가와 함께 상승, 매수세 강함",
+    "放量下跌，注意风险": "거래량 증가와 함께 하락, 위험 유의",
+    "缩量上涨，上攻动能不足": "거래량 감소 속 상승, 상승 동력 부족",
+    "缩量回调，洗盘特征明显（好）": "거래량 감소 속 조정, 매물 소화 양상",
+    "量能正常": "거래량 보통",
+    "⭐ 零轴上金叉，强烈买入信号！": "⭐ 0선 위 골든크로스, 강한 매수 신호!",
+    "⚡ DIF上穿零轴，趋势转强": "⚡ DIF가 0선을 상향 돌파, 추세 강화",
+    "✅ 金叉，趋势向上": "✅ 골든크로스, 상승 추세",
+    "❌ 死叉，趋势向下": "❌ 데드크로스, 하락 추세",
+    "⚠️ DIF下穿零轴，趋势转弱": "⚠️ DIF가 0선을 하향 돌파, 추세 약화",
+    "✓ 多头排列，持续上涨": "✓ 정배열, 상승 지속",
+    "⚠ 空头排列，持续下跌": "⚠ 역배열, 하락 지속",
+    " MACD 中性区域": " MACD 중립 구간", " RSI中性": " RSI 중립",
+}
+
+
+def _localize_text(value):
+    if isinstance(value, str):
+        text = _KO_LABELS.get(value, value)
+        if text != value:
+            return text
+        # Preserve numbers and technical identifiers inside generated explanations.
+        replacements = (
+            ("价格略低于MA5", "가격이 MA5보다 약간 낮음"), ("价格回踩MA5", "가격이 MA5를 재시험"),
+            ("价格贴近MA5", "가격이 MA5에 근접"), ("价格略高于MA5", "가격이 MA5보다 약간 높음"),
+            ("乖离率过高", "이격도가 과도하게 높음"), ("乖离率过大", "이격도가 과도하게 큼"),
+            ("强势趋势中乖离率偏高", "강한 추세에서 이격도가 다소 높음"),
+            ("回踩买点", "눌림 매수 구간"), ("观察支撑", "지지 여부 관찰"), ("介入好时机", "진입에 적절한 시점"),
+            ("可小仓介入", "소액 진입 가능"), ("严禁追高", "추격 매수 금지"), ("可轻仓追踪", "소액으로 추세 추종 가능"),
+            ("可能破位", "지지선 이탈 가능성"), ("缩量回调，主力洗盘", "거래량 감소 조정, 매물 소화 가능성"),
+            ("MA5支撑有效", "MA5 지지 유효"), ("MA10支撑有效", "MA10 지지 유효"),
+            ("多空力量", "매수·매도 세력"), ("短期回调风险高", "단기 조정 위험 높음"),
+        )
+        for source, target in replacements:
+            text = text.replace(source, target)
+        text = text.replace("数据不足，无法完成分析", "데이터 부족으로 분석을 완료할 수 없음")
+        return text
+    if isinstance(value, list):
+        return [_localize_text(item) for item in value]
+    return value
+
+
+def _ko_result(result: dict) -> dict:
+    return {key: _localize_text(value) for key, value in result.items()}
 
 _ANALYSIS_READ_POLICY = ToolPolicy.declared(
     read_only=True,
@@ -68,6 +132,7 @@ def _handle_analyze_trend(stock_code: str) -> dict:
         logger.warning("analyze_trend(%s): Trend analysis failed", stock_code, exc_info=True)
         return {"error": f"Trend analysis failed for {stock_code}"}
 
+
     source = getattr(df, "attrs", {}).get("_history_source")
     latest_bar_date = _extract_latest_bar_date(df)
     effective_target = get_frozen_target_date() or date.today()
@@ -115,13 +180,14 @@ def _handle_analyze_trend(stock_code: str) -> dict:
         "source": source,
         "is_stale": bool(is_stale),
     }
+
     if is_stale:
         date_text = latest_bar_date.isoformat() if latest_bar_date else "unknown"
         payload["stale_warning"] = (
             f"Provider fallback unavailable; computed from cached bars as of {date_text} "
             f"(target date {effective_target.isoformat()})"
         )
-    return payload
+    return _ko_result(payload) if get_tool_report_language() == "ko" else payload
 
 
 analyze_trend_tool = ToolDefinition(
@@ -200,6 +266,8 @@ def _handle_calculate_ma(stock_code: str, periods: Optional[str] = None, days: i
         else "空头排列" if above_count == 0
         else f"混合({above_count}/{len(ma_values)}条均线上方)"
     )
+    if get_tool_report_language() == "ko":
+        result["ma_alignment"] = _localize_text(result["ma_alignment"])
     return result
 
 
@@ -308,7 +376,7 @@ def _handle_get_volume_analysis(stock_code: str, days: int = 30) -> dict:
     else:
         pattern = "量价关系中性"
 
-    return {
+    output = {
         "code": stock_code,
         "source": source,
         "period_days": len(df),
@@ -325,6 +393,7 @@ def _handle_get_volume_analysis(stock_code: str, days: int = 30) -> dict:
         "volume_price_corr": vp_corr,
         "pattern": pattern,
     }
+    return _ko_result(output) if get_tool_report_language() == "ko" else output
 
 
 get_volume_analysis_tool = ToolDefinition(

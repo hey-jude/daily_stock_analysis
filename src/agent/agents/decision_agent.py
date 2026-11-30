@@ -53,7 +53,7 @@ Requirements:
             if report_language == "en":
                 return prompt + "\nAlways answer in English.\n"
             if report_language == "ko":
-                return prompt + "\n항상 한국어로 답변하세요.\n"
+                return prompt + "\n항상 한국어로 답변하세요. 기술 용어도 한국어로 표현하고, 空头排列/공두는 역배열(하락 배열), 多头排列은 정배열(상승 배열), 均线/균선은 이동평균선, 乖离率는 이격도라고 쓰세요. 중국어 표현이나 중국식 음역은 사용하지 마세요.\n"
             return prompt + "\n默认使用中文回答。\n"
 
         skills = ""

@@ -305,6 +305,18 @@ class TestAnalyzerSchemaFallback(unittest.TestCase):
 
         self.assertEqual(getattr(context.exception, "details", {}).get("reason"), "ambiguous_json")
 
+    def test_validate_json_response_rejects_recommendation_heading_after_json_fence(self) -> None:
+        analyzer = GeminiAnalyzer.__new__(GeminiAnalyzer)
+        analyzer._config_override = SimpleNamespace(generation_backend="litellm")
+
+        with self.assertRaises(Exception) as context:
+            analyzer._validate_json_response('''```json
+{"sentiment_score": 70, "trend_prediction": "Bullish", "operation_advice": "Hold", "analysis_summary": "Stable"}
+```
+### 推荐行为''')
+
+        self.assertEqual(getattr(context.exception, "details", {}).get("reason"), "ambiguous_json")
+
     def test_validate_json_response_rejects_multiple_json_fences(self) -> None:
         analyzer = GeminiAnalyzer.__new__(GeminiAnalyzer)
         analyzer._config_override = SimpleNamespace(generation_backend="litellm")

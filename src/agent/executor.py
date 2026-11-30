@@ -31,6 +31,7 @@ from src.agent.skills.defaults import CORE_TRADING_SKILL_POLICY_EN, CORE_TRADING
 from src.agent.stock_scope import StockScope, StockScopeResolution, resolve_stock_scope
 from src.storage import get_db
 from src.agent.tools.registry import ToolRegistry
+
 from src.report_language import format_chat_failure_message, normalize_report_language
 from src.market_context import get_market_role, get_market_guidelines
 from src.market_phase_prompt import format_market_phase_prompt_section
@@ -99,7 +100,7 @@ LEGACY_DEFAULT_AGENT_SYSTEM_PROMPT = """你是一位专注于趋势交易的{mar
 3. **应用交易技能** — 评估每个激活技能的条件，在报告中体现技能判断结果。
 4. **输出格式** — 最终响应必须是有效的决策仪表盘 JSON。
 5. **风险优先** — 必须排查风险（股东减持、业绩预警、监管问题）。
-6. **工具失败处理** — 记录失败原因，使用已有数据继续分析，不重复调用失败工具。
+6. **工具失败处理** — 记录失败原因，其他工具仍可继续；但若行情、历史数据、技术指标和新闻均未返回有效数据，必须明确告知本次无法完成数据分析，只报告实际观察到的工具失败。不得将一次请求失败推断为系统或整个市场被封锁，不得用行业常识伪装成该股票的当前事实或给出目标价、交易信号；不得推荐无关替代股票。
 
 {skills_section}
 
@@ -258,7 +259,7 @@ AGENT_SYSTEM_PROMPT = """你是一位{market_role}投资分析 Agent，拥有数
 3. **应用交易技能** — 评估每个激活技能的条件，在报告中体现技能判断结果。
 4. **输出格式** — 最终响应必须是有效的决策仪表盘 JSON。
 5. **风险优先** — 必须排查风险（股东减持、业绩预警、监管问题）。
-6. **工具失败处理** — 记录失败原因，使用已有数据继续分析，不重复调用失败工具。
+6. **工具失败处理** — 记录失败原因，其他工具仍可继续；但若行情、历史数据、技术指标和新闻均未返回有效数据，必须明确告知本次无法完成数据分析，只报告实际观察到的工具失败。不得将一次请求失败推断为系统或整个市场被封锁，不得用行业常识伪装成该股票的当前事实或给出目标价、交易信号；不得推荐无关替代股票。
 
 {skills_section}
 
@@ -416,7 +417,7 @@ LEGACY_DEFAULT_CHAT_SYSTEM_PROMPT = """你是一位专注于趋势交易的{mark
 2. **应用交易技能** — 评估每个激活技能的条件，在回答中体现技能判断结果。
 3. **自由对话** — 根据用户的问题，自由组织语言回答，不需要输出 JSON。
 4. **风险优先** — 必须排查风险（股东减持、业绩预警、监管问题）。
-5. **工具失败处理** — 记录失败原因，使用已有数据继续分析，不重复调用失败工具。
+5. **工具失败处理** — 记录失败原因，其他工具仍可继续；但若行情、历史数据、技术指标和新闻均未返回有效数据，必须明确告知本次无法完成数据分析，只报告实际观察到的工具失败。不得将一次请求失败推断为系统或整个市场被封锁，不得用行业常识伪装成该股票的当前事实或给出目标价、交易信号；不得推荐无关替代股票。
 
 {skills_section}
 {language_section}
@@ -453,7 +454,7 @@ CHAT_SYSTEM_PROMPT = """你是一位{market_role}投资分析 Agent，拥有数�
 2. **应用交易技能** — 评估每个激活技能的条件，在回答中体现技能判断结果。
 3. **自由对话** — 根据用户的问题，自由组织语言回答，不需要输出 JSON。
 4. **风险优先** — 必须排查风险（股东减持、业绩预警、监管问题）。
-5. **工具失败处理** — 记录失败原因，使用已有数据继续分析，不重复调用失败工具。
+5. **工具失败处理** — 记录失败原因，其他工具仍可继续；但若行情、历史数据、技术指标和新闻均未返回有效数据，必须明确告知本次无法完成数据分析，只报告实际观察到的工具失败。不得将一次请求失败推断为系统或整个市场被封锁，不得用行业常识伪装成该股票的当前事实或给出目标价、交易信号；不得推荐无关替代股票。
 
 {skills_section}
 {language_section}
@@ -837,6 +838,7 @@ def _build_language_section(report_language: str, *, chat_mode: bool = False) ->
 """
         if normalized == "ko":
             return """
+
 ## Output Language
 
 - Reply in Korean (한국어).
@@ -866,6 +868,17 @@ def _build_language_section(report_language: str, *, chat_mode: bool = False) ->
 - `decision_type` must remain `buy|hold|sell`.
 - All human-readable JSON values must be written in Korean (한국어).
 - This includes `stock_name`, `trend_prediction`, `operation_advice`, `confidence_level`, all dashboard text, checklist items, and summaries.
+"""
+
+    if normalized == "ko":
+        return """
+## 출력 언어
+
+- JSON 키는 그대로 유지합니다.
+- `decision_type`은 `buy|hold|sell`을 유지합니다.
+- 사용자에게 표시되는 모든 JSON 텍스트 값을 한국어로 작성합니다.
+- 종목명, 추세 전망, 투자 의견, 신뢰도, 대시보드, 체크리스트와 요약도 포함합니다.
+- 기술 용어는 한국어로 표현합니다: 空头排列은 역배열, 多头排列은 정배열, 均线은 이동평균선, 乖离率는 이격도입니다.
 """
 
     return """
@@ -919,6 +932,7 @@ def prepare_agent_chat(
     effective_context = scope_resolution.effective_context
 
     report_language = normalize_report_language((effective_context or {}).get("report_language", "zh"))
+    default_skill_policy = localize_default_trading_skill_policy(default_skill_policy, report_language)
     stock_code = (effective_context or {}).get("stock_code", "")
     effective_skill_instructions = resolve_skill_instructions_for_language(
         skill_instructions,
@@ -938,6 +952,7 @@ def prepare_agent_chat(
         history_messages = list(
             build_agent_chat_context_bundle(
                 session_id, context_llm_adapter, config,
+                report_language=report_language,
                 **({"db_manager": db_manager, "source_snapshot": source_snapshot}
                    if source_snapshot is not None else {}),
             ).context_messages
@@ -949,6 +964,7 @@ def prepare_agent_chat(
                 context_llm_adapter,
                 config,
                 allow_llm_compression=False,
+                report_language=report_language,
                 **({"db_manager": db_manager, "source_snapshot": source_snapshot}
                    if source_snapshot is not None else {}),
             )
@@ -956,6 +972,7 @@ def prepare_agent_chat(
 
     if effective_context:
         context_parts = []
+
         if report_language == "zh":
             if effective_context.get("stock_code"):
                 context_parts.append(f"股票代码: {effective_context['stock_code']}")
@@ -1013,6 +1030,7 @@ def prepare_agent_chat(
                 [
                     {
                         "role": "user",
+
                         "content": ctx_header + "\n".join(context_parts),
                     },
                     {

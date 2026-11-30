@@ -208,7 +208,7 @@ class TestAnalyzerGenerateText:
         assert zh_by_name["stock_name"]["text"] == "贵州茅台"
         assert zh_by_name["analysis_date"]["text"] == "2026-06-19"
         assert zh_by_name["market_phase"]["text"] == "## 市场阶段上下文"
-        assert zh_by_name["daily_market_context"]["text"] == "## 大盘环境摘要"
+        assert zh_by_name["daily_market_context"]["text"] == "## 시장 환경 요약"
         assert zh_by_name["analysis_context_pack"]["text"] == "pack summary"
         assert zh_by_name["quote"]["text"] == "## 📈 技术面数据"
         assert zh_by_name["news_context"]["text"] == "## 📰 舆情情报"

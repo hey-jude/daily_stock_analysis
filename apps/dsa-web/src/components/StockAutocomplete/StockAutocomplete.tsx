@@ -37,6 +37,7 @@ export interface StockAutocompleteProps {
   placeholder?: string;
   /** Accessible label */
   ariaLabel?: string;
+  koreanUi?: boolean;
   /** Additional CSS class name */
   className?: string;
 }
@@ -114,9 +115,14 @@ function StockAutocompleteInner({
   placeholder,
   ariaLabel,
   className,
+  koreanUi = false,
 }: StockAutocompleteProps) {
   const { language } = useUiLanguage();
   const resolvedPlaceholder = placeholder ?? (language === 'en' ? 'Enter stock code or name' : '输入股票代码或名称');
+  const getDisplayName = (suggestion: StockSuggestion) =>
+    koreanUi && suggestion.market === 'KR'
+      ? suggestion.nameKo || suggestion.nameEn?.trim() || suggestion.displayCode
+      : suggestion.nameZh;
   const { index, loading, fallback } = useStockIndex();
   const {
     // query,
@@ -340,6 +346,8 @@ function StockAutocompleteInner({
       {isDropdownOpen && dropdownStyle && createPortal(
         <SuggestionsList
           suggestions={suggestions}
+          getDisplayName={getDisplayName}
+          koreanUi={koreanUi}
           highlightedIndex={highlightedIndex}
           onSelect={selectSuggestion}
           onMouseEnter={(index) => setHighlightedIndex(index)}

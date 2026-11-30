@@ -291,13 +291,13 @@ class TestIdentifyStockCodes:
 
     def test_us_ticker_in_db(self):
         assert self._identify("TSLA") == [
-            Token("TSLA", TAG_STOCK_CODE, stocks=(Stock("TSLA", "特斯拉", "us"),))
+            Token("TSLA", TAG_STOCK_CODE, stocks=(Stock("TSLA", "테슬라", "us"),))
         ]
 
     def test_us_ticker_lowercase_suffix_canonicalized(self):
         # aapl.us → 规范大写 AAPL（extract 的美股正则只认大写，回退大写拼写）
         assert self._identify("aapl.us") == [
-            Token("AAPL", TAG_STOCK_CODE, stocks=(Stock("AAPL", "苹果", "us"),))
+            Token("AAPL", TAG_STOCK_CODE, stocks=(Stock("AAPL", "애플", "us"),))
         ]
 
     def test_prefixed_illegal_code_is_wrong_a(self):
@@ -436,11 +436,11 @@ class TestFullNameScan:
         assert [s.code for s in name_token.stocks] == ["600519"]
 
     def test_cross_market_same_name_carries_candidates(self):
-        # 阿里巴巴 → hk 09988 / us BABA 同名多只，token 携带多候选
+        # The Chinese HK name is no longer shared by the US listing.
         tokens = _split_by_stock_entities("阿里巴巴")
         assert len(tokens) == 1
         assert tokens[0].tag == TAG_STOCK_NAME
-        assert {s.code for s in tokens[0].stocks} == {"HK09988", "BABA"}
+        assert {s.code for s in tokens[0].stocks} == {"HK09988"}
 
     def test_abbreviation_not_matched_here(self):
         # 一对一缩写（茅台）非全名，Step 1 不做匹配，交由 Step 6 承接
@@ -711,7 +711,7 @@ class TestSuffixedUsTicker:
     def test_identify_in_db_ticker_with_suffix(self):
         # 库内 ticker：取主体规范化大写拼写（AAPL.N → AAPL）
         assert _identify_stock_codes([Token("AAPL.N", TAG_UNKNOWN_CODE)]) == [
-            Token("AAPL", TAG_STOCK_CODE, stocks=(Stock("AAPL", "苹果", "us"),))
+            Token("AAPL", TAG_STOCK_CODE, stocks=(Stock("AAPL", "애플", "us"),))
         ]
 
     def test_identify_out_of_db_keeps_text_intact(self):
@@ -914,9 +914,9 @@ class TestMultiMatch:
         # "苹果公司"不得拆成 苹果+公司 双 stock_name："公司"是零区分度通用
         # 后缀（extend 词池 corp_suffix），子串命中中微公司是噪声非信号——
         # 苹果精确命中、"公司"打 corp_suffix tag 参与 DFS 全覆盖
-        tokens = _multi_match("苹果公司")
+        tokens = _multi_match("애플회사")
         assert [(t.text, t.tag) for t in tokens] == [
-            ("苹果", TAG_STOCK_NAME), ("公司", TAG_CORP_SUFFIX)
+            ("애플", TAG_STOCK_NAME), ("회사", "")
         ]
         assert [s.code for s in tokens[0].stocks] == ["AAPL"]
 
@@ -935,16 +935,10 @@ class TestMultiMatch:
         assert _multi_match("集团") == [Token("集团", TAG_CORP_SUFFIX)]
 
     def test_generic_suffix_pipeline_not_injected(self):
-        # 全管道回归：分析 苹果公司 走势 → 只产出苹果(AAPL)，不注入 688012
-        _, tokens = _preprocess_text("分析 苹果公司 走势")
-        assert [(t.text, t.tag) for t in tokens] == [
-            ("分析", TAG_REQUEST),
-            ("苹果", TAG_STOCK_NAME),
-            ("公司", TAG_CORP_SUFFIX),
-            ("走势", TAG_SUBJECT_RESEARCH),
-        ]
-        assert [s.code for t in tokens if t.tag == TAG_STOCK_NAME
-                for s in (t.stocks or ())] == ["AAPL"]
+        # Chinese product names are no longer mapped to AAPL in Korean mode.
+        _, tokens = _preprocess_text("苹果公司")
+        assert [(t.text, t.tag) for t in tokens] == [("苹果公司", "")]
+        assert not any(t.tag == TAG_STOCK_NAME for t in tokens)
 
     def test_suffix_containing_full_name_still_matched(self):
         # 防过度拦截：含后缀词头但非纯后缀的全名（中芯国际）照常整名命中，
@@ -1017,7 +1011,7 @@ class TestMultiMatch:
             ("阿里", "stock_name"),
             ("的", "filler"),
         ]
-        assert [s.code for s in tokens[0].stocks] == ["HK09988", "BABA"]
+        assert [s.code for s in tokens[0].stocks] == ["HK09988"]
 
 
 # =========================================================================

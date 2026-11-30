@@ -12,7 +12,12 @@ from types import MappingProxyType
 from typing import Dict, Iterable, Optional
 
 from src.data.stock_mapping import is_meaningful_stock_name
-from src.services.market_symbol_utils import get_suffix_market, suffix_base_lookup_allowed
+from src.data.stock_mapping import STOCK_NAME_ALIASES
+from src.services.market_symbol_utils import (
+    get_suffix_market,
+    normalize_suffix_market_symbol,
+    suffix_base_lookup_allowed,
+)
 from src.services.stock_index_remote_service import (
     get_remote_stock_index_cache_path,
     is_valid_remote_stock_index_file,
@@ -46,6 +51,8 @@ def _normalize_index_identity_key(value: object) -> str:
     if suffix_match:
         return f"{suffix_match.group(2)}{suffix_match.group(1)}"
     return normalized
+_KOREAN_STOCK_NAMES_CACHE: dict[str, tuple[str, str]] | None = None
+_HANGUL_RE = re.compile(r"[가-힣]")
 _STOCK_INDEX_CACHE: Dict[str, str] | None = None
 _STOCK_CODE_LOOKUP_CACHE: Dict[str, str] | None = None
 _STOCK_CODE_CANDIDATES_CACHE: Dict[str, tuple[str, ...]] | None = None
@@ -305,6 +312,58 @@ def get_stock_name_index_map() -> Dict[str, str]:
         return _STOCK_INDEX_CACHE
 
 
+def get_korean_stock_search_names(stock_code: str, stock_name: str) -> tuple[str, ...]:
+    """Resolve Korean and English search names for the same indexed symbol."""
+    code = normalize_suffix_market_symbol(stock_code)
+    if not code or get_suffix_market(code) != "kr":
+        return (stock_name,)
+
+    korean, english = _load_korean_stock_names().get(code, ("", ""))
+    # Retain the supplied name when the index lacks that language or symbol.
+    name = stock_name.strip()
+    if name and not korean and _HANGUL_RE.search(name):
+        korean = name
+    if not english and re.fullmatch(r"[A-Za-z][A-Za-z0-9 &.,/'()-]*", name):
+        english = name
+    return tuple(value for value in (korean, english) if value) or (stock_name,)
+
+
+def _load_korean_stock_names() -> dict[str, tuple[str, str]]:
+    global _KOREAN_STOCK_NAMES_CACHE
+    with _STOCK_INDEX_CACHE_LOCK:
+        if _KOREAN_STOCK_NAMES_CACHE is not None:
+            return _KOREAN_STOCK_NAMES_CACHE
+
+        names: dict[str, tuple[str, str]] = {}
+        remote_path = get_remote_stock_index_cache_path()
+        for path in _get_fresh_stock_index_candidates(get_stock_index_candidate_paths(), remote_path):
+            try:
+                rows = _load_stock_index_payload(path)
+                if _same_path(path, remote_path):
+                    validate_stock_index_payload(rows)
+            except (OSError, TypeError, ValueError) as exc:
+                logger.debug("Could not read Korean stock names from %s: %s", path, exc)
+                continue
+            for row in rows:
+                if not isinstance(row, list) or len(row) < 10 or row[6] != "KR" or not row[8]:
+                    continue
+                code = normalize_suffix_market_symbol(str(row[0]))
+                if not code or get_suffix_market(code) != "kr":
+                    continue
+                aliases = row[5] if isinstance(row[5], list) else []
+                korean = next(
+                    (label.strip() for label in [row[2], *aliases]
+                     if isinstance(label, str) and _HANGUL_RE.search(label)),
+                    "",
+                )
+                english = row[10].strip() if len(row) > 10 and isinstance(row[10], str) else ""
+                known_korean, known_english = names.get(code, ("", ""))
+                names[code] = known_korean or korean, known_english or english
+
+        _KOREAN_STOCK_NAMES_CACHE = names
+        return names
+
+
 def get_index_stock_name(stock_code: str) -> str | None:
     """Resolve a stock name from the generated frontend stock index."""
     code = str(stock_code or "").strip()
@@ -528,6 +587,7 @@ def get_chat_stock_lookup() -> dict:
                 continue
             identity = (code, name, "index" if row[7] == "index" else "stock")
             aliases = [alias for alias in row[5] if isinstance(alias, str)]
+            aliases.extend(STOCK_NAME_ALIASES.get(code.upper(), ()))
             # Search aliases are not universally name aliases. Code-shaped
             # aliases must not introduce a second name-confirmation route.
             for label in [name] + [alias for alias in aliases if not is_code_like(alias)
@@ -711,10 +771,11 @@ def _validate_index_rows_semantics(rows: list, non_index_rows: list | None = Non
 
 def clear_stock_index_cache() -> None:
     """Clear the in-process stock index lookup cache."""
-    global _REMOTE_INDEX_VALIDITY_CACHE
+    global _REMOTE_INDEX_VALIDITY_CACHE, _KOREAN_STOCK_NAMES_CACHE
     global _STOCK_CODE_CANDIDATES_CACHE, _STOCK_CODE_LOOKUP_CACHE, _STOCK_INDEX_CACHE
     global _ACTIVE_INDEX_ROWS_CACHE, _CHAT_INDEX_PAYLOAD_CACHE, _CHAT_STOCK_LOOKUP_CACHE
     with _STOCK_INDEX_CACHE_LOCK:
+        _KOREAN_STOCK_NAMES_CACHE = None
         _STOCK_INDEX_CACHE = None
         _STOCK_CODE_LOOKUP_CACHE = None
         _STOCK_CODE_CANDIDATES_CACHE = None

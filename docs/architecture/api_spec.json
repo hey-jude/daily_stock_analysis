@@ -3376,6 +3376,14 @@
             "type": "string",
             "description": "新闻摘要（最多50字）"
           },
+          "title_ko": {
+            "type": ["string", "null"],
+            "description": "韩语翻译标题（仅 REPORT_LANGUAGE=ko 时生成，原文保留）"
+          },
+          "snippet_ko": {
+            "type": ["string", "null"],
+            "description": "韩语翻译摘要（仅 REPORT_LANGUAGE=ko 时生成，原文保留）"
+          },
           "url": {
             "type": "string",
             "description": "新闻链接"

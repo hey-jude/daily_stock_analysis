@@ -631,6 +631,9 @@ export interface NewsIntelItem {
   title: string;
   snippet: string;
   url: string;
+  titleKo?: string | null;
+  snippetKo?: string | null;
+  publishedDate?: string | null;
 }
 
 /** News response */

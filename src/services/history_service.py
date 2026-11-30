@@ -1147,12 +1147,18 @@ class HistoryService:
             items: List[Dict[str, str]] = []
             for record in records:
                 snippet = (record.snippet or "").strip()
+                snippet_ko = (getattr(record, "snippet_ko", None) or "").strip()
                 if len(snippet) > 200:
                     snippet = f"{snippet[:197]}..."
+                if len(snippet_ko) > 200:
+                    snippet_ko = f"{snippet_ko[:197]}..."
                 items.append({
                     "title": record.title,
                     "snippet": snippet,
+                    "title_ko": getattr(record, "title_ko", None),
+                    "snippet_ko": snippet_ko or None,
                     "url": record.url,
+                    "published_date": record.published_date.isoformat() if record.published_date else None,
                 })
 
             return items

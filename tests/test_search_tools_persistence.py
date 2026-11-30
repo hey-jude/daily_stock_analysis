@@ -31,6 +31,13 @@ def _response(query: str, *, success: bool = True) -> SearchResponse:
 
 
 class SearchToolsPersistenceTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.config_patch = patch(
+            "src.config.get_config", return_value=SimpleNamespace(report_language="zh")
+        )
+        self.config_patch.start()
+        self.addCleanup(self.config_patch.stop)
+
     def test_search_stock_news_persists_successful_response(self) -> None:
         response = _response("贵州茅台 600519 latest news")
         service = SimpleNamespace(

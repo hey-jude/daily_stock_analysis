@@ -95,6 +95,7 @@ def _persist_news_response(
     stock_name: str,
     dimension: str,
     response,
+    translate: bool = True,
 ) -> None:
     """Best-effort news persistence for Agent search tools."""
     if _stock_run_cancelled():
@@ -104,6 +105,10 @@ def _persist_news_response(
 
     code = _canonical_search_code(stock_code)
     try:
+        if translate:
+            from src.services.news_translation import attach_korean_translations
+
+            response = attach_korean_translations({dimension: response}).get(dimension, response)
         db = _get_db()
         if _stock_run_cancelled():
             return
@@ -259,6 +264,13 @@ def _handle_search_comprehensive_intel(stock_code: str, stock_name: str) -> dict
     # Also return structured data
     dimensions = {}
     captured_for_commit = []
+    try:
+        from src.services.news_translation import attach_korean_translations
+
+        translated = attach_korean_translations(intel_results)
+    except Exception as exc:
+        logger.warning("Agent news translation failed; keeping original responses: %s", exc)
+        translated = intel_results
     for dim_name, response in intel_results.items():
         if _stock_run_cancelled():
             record_news_evidence(0)
@@ -269,7 +281,8 @@ def _handle_search_comprehensive_intel(stock_code: str, stock_name: str) -> dict
                 stock_code=stock_code,
                 stock_name=query_name,
                 dimension=dim_name,
-                response=response,
+                response=translated.get(dim_name, response),
+                translate=False,
             )
             if _stock_run_cancelled():
                 record_news_evidence(0)

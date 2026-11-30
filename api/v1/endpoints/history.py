@@ -873,7 +873,10 @@ def get_history_news(
             NewsIntelItem(
                 title=item.get("title", ""),
                 snippet=item.get("snippet"),
-                url=item.get("url", "")
+                title_ko=item.get("title_ko"),
+                snippet_ko=item.get("snippet_ko"),
+                url=item.get("url", ""),
+                published_date=item.get("published_date"),
             )
             for item in items
         ]

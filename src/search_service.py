@@ -249,6 +249,8 @@ class SearchResult:
     relevance_category: Optional[str] = None
     relevance_reasons: Optional[List[str]] = None
     retrieved_at: Optional[str] = None  # 首次实际检索完成时间（UTC）；缓存读取不刷新
+    title_ko: Optional[str] = None
+    snippet_ko: Optional[str] = None
     
     def to_text(self) -> str:
         """转换为文本格式"""

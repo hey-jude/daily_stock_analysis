@@ -10,6 +10,29 @@ from src.services.history_service import HistoryService
 
 
 class HistoryNewsFallbackTestCase(unittest.TestCase):
+    def test_get_news_intel_includes_optional_published_date(self) -> None:
+        published_date = datetime(2026, 11, 25, 12, 30)
+        record = SimpleNamespace(
+            title="News", snippet="Summary", title_ko=None, snippet_ko=None,
+            url="https://example.com", published_date=published_date,
+        )
+        service = HistoryService(SimpleNamespace(get_news_intel_by_query_id=lambda **_: [record]))
+
+        self.assertEqual(service.get_news_intel("query"), [{
+            "title": "News", "snippet": "Summary", "title_ko": None,
+            "snippet_ko": None, "url": "https://example.com",
+            "published_date": published_date.isoformat(),
+        }])
+
+    def test_get_news_intel_leaves_legacy_published_date_empty(self) -> None:
+        record = SimpleNamespace(
+            title="Old news", snippet="", title_ko=None, snippet_ko=None,
+            url="https://example.com", published_date=None,
+        )
+        service = HistoryService(SimpleNamespace(get_news_intel_by_query_id=lambda **_: [record]))
+
+        self.assertIsNone(service.get_news_intel("query")[0]["published_date"])
+
     def test_fallback_filters_by_published_date_window(self) -> None:
         now = datetime.now()
         analysis = SimpleNamespace(code="600519", created_at=now)

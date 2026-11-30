@@ -22,6 +22,7 @@ from sqlalchemy.exc import OperationalError
 from src.config import Config
 from src.storage import DatabaseManager, NewsIntel
 from src.search_service import SearchResponse, SearchResult
+from src.services import news_translation
 
 
 class NewsIntelStorageTestCase(unittest.TestCase):
@@ -102,6 +103,81 @@ class NewsIntelStorageTestCase(unittest.TestCase):
             self.fail("未找到保存的新闻记录")
         self.assertEqual(row.query_id, "task_001")
         self.assertEqual(row.requester_user_name, "测试用户")
+
+    def test_korean_translation_persists_and_updates_without_being_cleared(self) -> None:
+        result = SearchResult(
+            title="Company earnings",
+            snippet="Revenue increased",
+            url="https://news.example.com/translated",
+            source="example.com",
+            title_ko="회사 실적",
+            snippet_ko="매출 증가",
+        )
+        response = self._build_response([result])
+        self.db.save_news_intel("600519", "贵州茅台", "latest_news", response.query, response)
+
+        with self.db.get_session() as session:
+            row = session.query(NewsIntel).filter_by(url=result.url).one()
+            self.assertEqual(row.title_ko, "회사 실적")
+            self.assertEqual(row.snippet_ko, "매출 증가")
+
+        result.title_ko = None
+        result.snippet_ko = None
+        self.db.save_news_intel("600519", "贵州茅台", "latest_news", response.query, response)
+        with self.db.get_session() as session:
+            row = session.query(NewsIntel).filter_by(url=result.url).one()
+            self.assertEqual(row.title_ko, "회사 실적")
+
+        result.title_ko = "새 번역"
+        result.snippet_ko = "새 요약"
+        self.db.save_news_intel("600519", "贵州茅台", "latest_news", response.query, response)
+        with self.db.get_session() as session:
+            row = session.query(NewsIntel).filter_by(url=result.url).one()
+            self.assertEqual(row.title_ko, "새 번역")
+            self.assertEqual(row.snippet_ko, "새 요약")
+
+    def test_translation_saves_original_and_korean_fields_to_sqlite(self) -> None:
+        response = self._build_response([SearchResult(
+            title="Original headline",
+            snippet="Original summary",
+            url="https://news.example.com/original-and-translation",
+            source="example.com",
+        )])
+        with patch("src.config.get_config", return_value=type("Config", (), {"report_language": "ko"})()), patch.object(
+            news_translation, "_translate_with_bing", return_value=["한국어 제목", "한국어 요약"]
+        ), patch.object(news_translation, "_run_google_batch"):
+            translated = news_translation.attach_korean_translations({"latest_news": response})["latest_news"]
+
+        self.db.save_news_intel("600519", "贵州茅台", "latest_news", translated.query, translated)
+        with self.db.get_session() as session:
+            row = session.query(NewsIntel).filter_by(url="https://news.example.com/original-and-translation").one()
+            self.assertEqual(row.title, "Original headline")
+            self.assertEqual(row.snippet, "Original summary")
+            self.assertEqual(row.title_ko, "한국어 제목")
+            self.assertEqual(row.snippet_ko, "한국어 요약")
+
+    def test_unavailable_translators_still_save_original_news_to_sqlite(self) -> None:
+        response = self._build_response([SearchResult(
+            title="Original headline despite outages",
+            snippet="Original summary remains analyzable",
+            url="https://news.example.com/translation-outage",
+            source="example.com",
+        )])
+        with patch("src.config.get_config", return_value=type("Config", (), {"report_language": "ko"})()), patch.object(
+            news_translation, "_translate_with_bing", side_effect=RuntimeError("Bing unavailable")
+        ), patch.object(
+            news_translation, "_run_google_batch", side_effect=ImportError("googletrans unavailable")
+        ):
+            translated = news_translation.attach_korean_translations({"latest_news": response})["latest_news"]
+
+        saved = self.db.save_news_intel("600519", "贵州茅台", "latest_news", translated.query, translated)
+        self.assertEqual(saved, 1)
+        with self.db.get_session() as session:
+            row = session.query(NewsIntel).filter_by(url="https://news.example.com/translation-outage").one()
+            self.assertEqual(row.title, "Original headline despite outages")
+            self.assertEqual(row.snippet, "Original summary remains analyzable")
+            self.assertIsNone(row.title_ko)
+            self.assertIsNone(row.snippet_ko)
 
     def test_save_news_intel_without_url_fallback_key(self) -> None:
         """无 URL 时使用兜底键去重"""

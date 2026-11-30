@@ -47,6 +47,7 @@ PyYAML>=6.0                 # YAML parser for LITELLM_CONFIG / strategies / skil
 tavily-python>=0.3.0        # Tavily Search API (imports tiktoken at runtime)
 tiktoken>=0.8.0,<0.12.0     # Transitive dependency pin for tavily-python (pin <0.12 to avoid PyInstaller plugin registration issues, #537)
 google-search-results>=2.4.0  # SerpAPI
+googletrans==4.0.2            # Fallback Korean translation for news
 
 # Network requests
 requests>=2.31.0            # HTTP requests

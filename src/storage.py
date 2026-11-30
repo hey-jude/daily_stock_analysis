@@ -190,7 +190,7 @@ class NewsIntel(Base):
     """
     新闻情报数据模型
 
-    存储搜索到的新闻情报条目，用于后续分析与查询
+    存储搜索到的新闻情报条目及其可选韩语翻译，用于后续分析与查询
     """
     __tablename__ = 'news_intel'
 
@@ -211,6 +211,8 @@ class NewsIntel(Base):
     # 新闻内容
     title = Column(String(300), nullable=False)
     snippet = Column(Text)
+    title_ko = Column(String(300))
+    snippet_ko = Column(Text)
     url = Column(String(1000), nullable=False)
     source = Column(String(100))
     published_date = Column(DateTime, index=True)
@@ -1479,6 +1481,7 @@ class DatabaseManager(metaclass=_DatabaseManagerMeta):
             # 创建所有表
             Base.metadata.create_all(self._engine)
             self._ensure_llm_usage_telemetry_columns()
+            self._ensure_news_intel_translation_columns()
             self._ensure_decision_signal_profile_schema()
             self._ensure_stock_daily_canonical_id()
             self._ensure_portfolio_cash_source_uid()
@@ -2387,6 +2390,51 @@ class DatabaseManager(metaclass=_DatabaseManagerMeta):
                         continue
                     raise
 
+    def _ensure_news_intel_translation_columns(self) -> None:
+        """Add nullable Korean translation columns to existing SQLite DBs."""
+        if not self._is_sqlite_engine:
+            return
+        try:
+            existing = {
+                column["name"]
+                for column in inspect(self._engine).get_columns(NewsIntel.__tablename__)
+            }
+        except Exception as exc:
+            logger.warning(
+                "[News intel] failed to inspect translation columns; "
+                "skipping best-effort SQLite column backfill: %s",
+                exc,
+            )
+            return
+
+        for column, column_type in (("title_ko", "VARCHAR(300)"), ("snippet_ko", "TEXT")):
+            if column in existing:
+                continue
+            for attempt in range(self._sqlite_write_retry_max + 1):
+                try:
+                    with self._engine.begin() as connection:
+                        connection.exec_driver_sql(
+                            f"ALTER TABLE {NewsIntel.__tablename__} "
+                            f"ADD COLUMN {column} {column_type}"
+                        )
+                    existing.add(column)
+                    break
+                except OperationalError as exc:
+                    if self._is_sqlite_duplicate_column_error(exc, column):
+                        existing.add(column)
+                        break
+                    if self._is_sqlite_locked_error(exc) and attempt < self._sqlite_write_retry_max:
+                        delay = self._sqlite_write_retry_base_delay * (2 ** attempt)
+                        logger.warning(
+                            "[News intel] SQLite translation column backfill locked, "
+                            "retrying: %s (%s/%s, %.2fs)",
+                            column, attempt + 1, self._sqlite_write_retry_max, delay,
+                        )
+                        if delay > 0:
+                            time.sleep(delay)
+                        continue
+                    raise
+
     def _ensure_intelligence_item_scope_values(self) -> None:
         """Backfill nullable intelligence item scopes so SQLite unique keys work."""
         if not self._is_sqlite_engine:
@@ -2683,6 +2731,8 @@ class DatabaseManager(metaclass=_DatabaseManagerMeta):
                 url = (item.url or '').strip()
                 source = (item.source or '').strip()
                 snippet = (item.snippet or '').strip()
+                title_ko = (getattr(item, "title_ko", None) or "").strip()
+                snippet_ko = (getattr(item, "snippet_ko", None) or "").strip()
                 published_date = self._parse_published_date(item.published_date)
 
                 if not title and not url:
@@ -2705,6 +2755,10 @@ class DatabaseManager(metaclass=_DatabaseManagerMeta):
                     existing.query = query or existing.query
                     existing.provider = response.provider or existing.provider
                     existing.snippet = snippet or existing.snippet
+                    if title_ko:
+                        existing.title_ko = title_ko
+                    if snippet_ko:
+                        existing.snippet_ko = snippet_ko
                     existing.source = source or existing.source
                     existing.published_date = published_date or existing.published_date
                     existing.fetched_at = datetime.now()
@@ -2745,6 +2799,8 @@ class DatabaseManager(metaclass=_DatabaseManagerMeta):
                             provider=response.provider,
                             title=title,
                             snippet=snippet,
+                            title_ko=title_ko or None,
+                            snippet_ko=snippet_ko or None,
                             url=url_key,
                             source=source,
                             published_date=published_date,

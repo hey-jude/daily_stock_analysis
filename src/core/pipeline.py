@@ -951,7 +951,10 @@ class StockAnalysisPipeline:
 
                     # 保存新闻情报到数据库（用于后续复盘与查询）
                     try:
+                        from src.services.news_translation import attach_korean_translations
+
                         query_context = self._build_query_context(query_id=query_id)
+                        translated = attach_korean_translations(intel_results)
                         for dim_name, response in intel_results.items():
                             if _is_current_stock_cancelled():
                                 return None
@@ -961,7 +964,7 @@ class StockAnalysisPipeline:
                                     name=stock_name,
                                     dimension=dim_name,
                                     query=response.query,
-                                    response=response,
+                                    response=translated.get(dim_name, response),
                                     query_context=query_context
                                 )
                     except Exception as e:
@@ -2176,12 +2179,14 @@ class StockAnalysisPipeline:
                         query_context = self._build_query_context(query_id=query_id)
                         if _is_current_stock_cancelled():
                             return None
+                        from src.services.news_translation import attach_korean_translations
+                        translated = attach_korean_translations({"latest_news": news_response})
                         self.db.save_news_intel(
                             code=code,
                             name=resolved_stock_name,
                             dimension="latest_news",
                             query=news_response.query,
-                            response=news_response,
+                            response=translated.get("latest_news", news_response),
                             query_context=query_context
                         )
                         logger.info(f"[{code}] Agent mode: saved {len(news_response.results)} news intelligence items")

@@ -36,6 +36,21 @@ from src.services.empty_news import empty_news_disclosure
 logger = logging.getLogger(__name__)
 
 
+def analysis_strategy_names(skills: Any, config: Any = None) -> Optional[List[str]]:
+    """Resolve explicitly requested skill IDs to their registered display names."""
+    if not isinstance(skills, list) or not skills:
+        return None
+    from src.agent.factory import get_skill_manager
+
+    manager = get_skill_manager(config)
+    names = [
+        manager.get(str(skill)).display_name
+        for skill in skills
+        if str(skill) != "all" and manager.get(str(skill)) is not None
+    ]
+    return names or None
+
+
 def asset_type_from_canonical_code(code: Any) -> Optional[str]:
     """Derive the authoritative ``asset_type`` for a canonical stock/index code.
 
@@ -271,6 +286,12 @@ class AnalysisService:
                 "secondary_buy": sniper_points.get("secondary_buy"),
                 "stop_loss": sniper_points.get("stop_loss"),
                 "take_profit": sniper_points.get("take_profit"),
+                **({"analysis_strategies": analysis_strategy_names(
+                    diagnostic_context_snapshot["skills"]
+                )}
+                   if isinstance(getattr(result, "diagnostic_context_snapshot", None), dict)
+                   and analysis_strategy_names(diagnostic_context_snapshot.get("skills"))
+                   else {}),
             },
             "details": {
                 "news_summary": result.news_summary,

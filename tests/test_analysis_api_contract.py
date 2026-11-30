@@ -1808,6 +1808,26 @@ class AnalysisApiContractTestCase(unittest.TestCase):
             "intraday",
         )
 
+    def test_build_analysis_response_includes_only_explicitly_selected_skills(self) -> None:
+        service = AnalysisService()
+        base = dict(
+            code="600519", name="贵州茅台", current_price=1, change_pct=0,
+            sentiment_score=50, analysis_summary="summary", operation_advice="hold",
+            trend_prediction="flat", news_summary="", technical_analysis="",
+            fundamental_analysis="", risk_warning="", get_sniper_points=lambda: {},
+        )
+        selected = service._build_analysis_response(
+            SimpleNamespace(**base, diagnostic_context_snapshot={"skills": ["bull_trend"]}),
+            "q-selected",
+        )
+        defaulted = service._build_analysis_response(
+            SimpleNamespace(**base, diagnostic_context_snapshot={"skills": []}),
+            "q-default",
+        )
+
+        self.assertEqual(selected["report"]["strategy"]["analysis_strategies"], ["기본 상승 추세"])
+        self.assertNotIn("analysis_strategies", defaulted["report"]["strategy"])
+
     def test_build_analysis_response_includes_market_structure_in_raw_result(self) -> None:
         service = AnalysisService()
         market_structure = _market_structure_context()

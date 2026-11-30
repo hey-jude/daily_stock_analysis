@@ -47,7 +47,7 @@ from src.report_language import (
     normalize_report_language,
 )
 from src.services.history_service import HistoryService, MarkdownReportGenerationError
-from src.services.analysis_service import asset_type_from_canonical_code
+from src.services.analysis_service import analysis_strategy_names, asset_type_from_canonical_code
 from src.schemas.decision_action import build_action_fields
 from src.utils.data_processing import (
     normalize_model_used,
@@ -690,7 +690,11 @@ def get_history_detail(
             ideal_buy=result.get("ideal_buy"),
             secondary_buy=result.get("secondary_buy"),
             stop_loss=result.get("stop_loss"),
-            take_profit=result.get("take_profit")
+            take_profit=result.get("take_profit"),
+            analysis_strategies=analysis_strategy_names(
+                result.get("context_snapshot", {}).get("skills")
+                if isinstance(result.get("context_snapshot"), dict) else None
+            ),
         )
         
         fallback_fundamental = db_manager.get_latest_fundamental_snapshot(

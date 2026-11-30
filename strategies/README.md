@@ -1,97 +1,101 @@
-# 交易策略目录 / Trading Strategies
+# 거래 전략 디렉터리 / Trading Strategies
 
-本目录存放 **自然语言交易策略文件**（YAML 格式）。系统启动时自动加载此目录下所有 `.yaml` 文件。
+이 디렉터리에는 **자연어 거래 전략 파일**(YAML 형식)이 있습니다. 시스템은 시작할 때 이 디렉터리의 모든 `.yaml` 파일을 자동으로 불러옵니다.
 
-对用户和文档，我们继续把这些能力称为“策略”；在代码、配置和 API 字段里，它们统一命名为 `skill`，你可以把它理解为“可复用的策略能力包”。
+사용자 화면과 문서에서는 이 기능을 “전략”이라고 부르지만, 코드·설정·API 필드에서는 `skill`이라는 이름을 사용합니다. 재사용 가능한 전략 기능 묶음으로 이해하면 됩니다.
 
-## 如何编写自定义策略（Strategy Skill）
+## 사용자 정의 전략 작성하기 (Strategy Skill)
 
-只需创建一个 `.yaml` 文件，用中文（或任意语言）描述你的交易策略即可，**无需编写任何代码**。
+`.yaml` 파일을 만들고 한국어를 비롯한 원하는 언어로 거래 전략을 설명하면 됩니다. **코드를 작성할 필요는 없습니다.**
 
-### 最简模板
+### 최소 템플릿
 
 ```yaml
-name: my_strategy          # 唯一标识（英文，下划线连接）
-display_name: 我的策略      # 显示名称（中文）
-description: 简短描述策略用途
+name: my_strategy          # 고유 식별자 (영문, 밑줄로 연결)
+display_name: 내 전략      # 표시 이름
+description: 전략의 용도를 간략히 설명
 
 instructions: |
-  你的策略描述...
-  用自然语言写出判断标准、入场条件、出场条件等。
-  可以引用工具名称（如 get_daily_history、analyze_trend）来指导 AI 使用哪些数据。
+  전략 설명...
+  판단 기준, 진입 조건, 청산 조건 등을 자연어로 작성합니다.
+  도구 이름(예: get_daily_history, analyze_trend)을 참조해 AI가 사용할 데이터를 지정할 수 있습니다.
 ```
 
-### 完整模板
+### 전체 템플릿
 
 ```yaml
 name: my_strategy
-display_name: 我的策略
-description: 简短描述策略适用的市场场景
+display_name: 내 전략
+description: 전략에 적합한 시장 상황을 간략히 설명
 
 # 策略分类：trend（趋势）、pattern（形态）、reversal（反转）、framework（框架）、quant（量化因子）
+# 전략 분류: trend(추세), pattern(패턴), reversal(반전), framework(프레임워크)
 category: trend
 
-# 关联的核心交易理念编号（1-7），可选
+# 관련 핵심 거래 원칙 번호(1~7), 선택 사항
 core_rules: [1, 2]
 
 # 策略需要使用的工具列表，可选
 # 可用工具：get_daily_history, analyze_trend, calculate_quant_factors, get_realtime_quote,
 #           get_sector_rankings, search_stock_news, get_stock_info
+# 전략에 필요한 도구 목록, 선택 사항
+# 사용 가능한 도구: get_daily_history, analyze_trend, get_realtime_quote,
+#                 get_sector_rankings, search_stock_news, get_stock_info
 required_tools:
   - get_daily_history
   - analyze_trend
 
-# 可选别名（用于 /ask 等自然语言技能选择）
-aliases: [我的战法, 我的模型]
+# 선택적 별칭 (/ask 등의 자연어 스킬 선택에 사용)
+aliases: [내 매매법, 내 모델]
 
-# 以下元数据用于驱动默认行为（可选）
-# default_active: 是否属于默认激活技能集
-# default_router: 是否属于路由 fallback 技能集
-# default_priority: 默认展示/排序优先级，数值越小越靠前
-# market_regimes: 该技能优先适配的市场状态标签
+# 기본 동작을 제어하는 메타데이터 (선택 사항)
+# default_active: 기본 활성 스킬에 포함할지 여부
+# default_router: 라우터 대체 스킬에 포함할지 여부
+# default_priority: 기본 표시·정렬 우선순위, 숫자가 작을수록 앞에 표시
+# market_regimes: 이 스킬에 우선적으로 적합한 시장 상태 태그
 default_active: true
 default_router: false
 default_priority: 100
 market_regimes: [trending_up]
 
-# 策略详细说明（自然语言，支持 Markdown 格式）
+# 전략 상세 설명 (자연어, Markdown 형식 지원)
 instructions: |
-  **我的策略名称**
+  **내 전략 이름**
 
-  判断标准：
+  판단 기준:
 
-  1. **条件一**：
-     - 使用 `analyze_trend` 检查均线排列。
-     - 描述你期望看到的趋势特征...
+  1. **조건 1**:
+     - `analyze_trend`로 이동평균선 배열을 확인합니다.
+     - 기대하는 추세 특성을 설명합니다...
 
-  2. **条件二**：
-     - 描述量能要求...
+  2. **조건 2**:
+     - 거래량 요건을 설명합니다...
 
-  评分调整：
-  - 满足条件时建议的 sentiment_score 调整
-  - 在 `buy_reason` 中注明策略名称
+  점수 조정:
+  - 조건 충족 시 권장하는 sentiment_score 조정값
+  - `buy_reason`에 전략 이름을 명시합니다.
 ```
 
-### 核心交易理念参考
+### 핵심 거래 원칙 참고
 
-| 编号 | 理念 |
+| 번호 | 원칙 |
 |------|------|
-| 1 | 严进策略：乖离率 < 5% 才考虑入场 |
-| 2 | 趋势交易：MA5 > MA10 > MA20 多头排列 |
-| 3 | 效率优先：量能确认趋势有效性 |
-| 4 | 买点偏好：优先回踩均线支撑 |
-| 5 | 风险排查：利空新闻一票否决 |
-| 6 | 量价配合：成交量验证价格运动 |
-| 7 | 强势趋势股放宽：龙头股可适当放宽标准 |
+| 1 | 엄격한 진입: 이격률이 5% 미만일 때만 진입을 고려 |
+| 2 | 추세 매매: MA5 > MA10 > MA20 정배열 |
+| 3 | 효율 우선: 거래량으로 추세의 유효성 확인 |
+| 4 | 매수 시점: 이동평균선 지지 구간으로 되돌림을 우선 |
+| 5 | 위험 점검: 악재 뉴스가 있으면 매수 판단 보류 |
+| 6 | 거래량과 가격: 거래량으로 가격 움직임 검증 |
+| 7 | 강한 추세 종목의 기준 완화: 주도주는 기준을 일부 완화 가능 |
 
-## 自定义策略目录
+## 사용자 정의 전략 디렉터리
 
-除了本目录（内置策略），你还可以通过环境变量指定额外的自定义策略目录：
+기본 제공 전략이 있는 이 디렉터리 외에 환경 변수로 추가 사용자 정의 전략 디렉터리를 지정할 수 있습니다.
 
 ```env
 AGENT_SKILL_DIR=./my_skills
 ```
 
-系统会同时加载内置策略和自定义策略。如果名称冲突，自定义策略覆盖内置策略。
+시스템은 기본 제공 전략과 사용자 정의 전략을 함께 불러옵니다. 이름이 충돌하면 사용자 정의 전략이 기본 전략을 덮어씁니다.
 
-环境变量名仍然是 `AGENT_SKILL_DIR`，这是内部统一命名后的配置入口；在产品语义上，它依然表示“自定义策略目录”。
+환경 변수 이름은 내부 통합 설정에 따라 `AGENT_SKILL_DIR`을 그대로 사용하며, 제품에서는 “사용자 정의 전략 디렉터리”를 의미합니다.

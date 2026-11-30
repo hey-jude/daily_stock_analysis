@@ -185,6 +185,10 @@ class ReportStrategy(BaseModel):
     secondary_buy: Optional[str] = Field(None, description="第二买入价")
     stop_loss: Optional[str] = Field(None, description="止损价")
     take_profit: Optional[str] = Field(None, description="止盈价")
+    analysis_strategies: Optional[List[str]] = Field(
+        None,
+        description="本次请求明确选择的分析策略（不代表策略均已执行）",
+    )
 
 
 class AnalysisContextPackOverviewSubject(BaseModel):

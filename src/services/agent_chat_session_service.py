@@ -12,8 +12,25 @@ from src.agent.stock_scope import (
 )
 from src.agent.chat_object_decision import decide_chat_object, validate_chat_identity as _code_identity
 from src.data.stock_index_loader import get_chat_stock_lookup
+from src.report_language import normalize_report_language
 from src.services.stock_list_parser import IndexRegistry, _index_entry_from_row
 from src.storage import ChatSessionStateConflict, DatabaseManager
+
+
+_STOCK_CLARIFICATION_TEXT = {
+    "zh": {
+        "clarify": "请明确提供本次讨论的股票或指数代码，或确认是否切换。",
+        "mismatch": "名称与报告对象不一致，请明确提供完整股票或指数代码。",
+    },
+    "en": {
+        "clarify": "The discussion target is not confirmed. Please provide the complete stock or index code.",
+        "mismatch": "The name does not match the report target. Please provide the complete stock or index code.",
+    },
+    "ko": {
+        "clarify": "이번 논의 대상 주식이나 지수 코드를 명확히 알려 주시거나, 전환 여부를 확인해 주세요.",
+        "mismatch": "이름이 보고서 대상과 일치하지 않습니다. 전체 주식이나 지수 코드를 알려 주세요.",
+    },
+}
 
 
 def _stock_lookup() -> tuple[IndexRegistry, dict]:
@@ -205,14 +222,18 @@ class AgentChatSessionService:
         compare = decision.kind == "compare"
         confirm = False
         clarification = None
+        language = normalize_report_language(
+            (context or {}).get("report_language") or getattr(config, "report_language", "zh")
+        )
+        clarification_text = _STOCK_CLARIFICATION_TEXT[language]
         if decision.kind == "clarify":
-            clarification = "请明确提供本次讨论的股票或指数代码，或确认是否切换。"
+            clarification = clarification_text["clarify"]
         elif decision.kind == "confirm":
             selected = decision.target.identity
             if decision.target.kind != "code" and (context or {}).get("stock_code"):
                 hint = _hint_identity(context, registry, lookup)
                 if hint != selected:
-                    clarification = "名称与报告对象不一致，请明确提供完整股票或指数代码。"
+                    clarification = clarification_text["mismatch"]
             if clarification is None:
                 active = _stock_record(selected, lookup, registry)
                 confirm = True
@@ -220,10 +241,6 @@ class AgentChatSessionService:
         if clarification is not None:
             active = baseline
             confirm = False
-            from src.report_language import normalize_report_language
-
-            if normalize_report_language((context or {}).get("report_language") or getattr(config, "report_language", "zh")) == "en":
-                clarification = "The discussion target is not confirmed. Please provide the complete stock or index code."
         allowed = []
         if active is not None:
             allowed.append(_identity(active))

@@ -24,6 +24,7 @@ from src.agent.provider_trace import (
 from src.llm.transport import estimate_tokens, estimate_tokens_fallback
 from src.llm.usage import should_persist_usage_telemetry
 from src.storage import ChatSessionStateConflict, DatabaseManager, get_db, persist_llm_usage
+from src.report_language import normalize_report_language
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +44,20 @@ SUMMARY_SYSTEM_PROMPT = """你是股票问答系统的会话压缩器，只能�
   ## 用户偏好与约束
   ## 已有判断与操作条件
   ## 风险、数据时效与未决问题
+"""
+
+SUMMARY_SYSTEM_PROMPT_KO = """당신은 주식 질의응답 시스템의 대화 요약기이며, 사용자에게 표시된 기존 대화만 요약할 수 있습니다.
+
+필수 규칙:
+- 기존 대화만 요약하고 시세, 뉴스, 재무 데이터 또는 투자 조언을 새로 추가하지 않습니다.
+- 대화에 나오지 않은 사실을 추론하거나 새로운 매매 의견을 보태지 않습니다.
+- 종목, 보유 단가, 기간, 위험 선호도, 전략 관점, 주요 판단, 대응 조건, 손절·익절, 데이터 시점, 도구 오류 및 미해결 질문을 보존합니다.
+- Markdown으로 작성하고 다음 5개 제목을 정확히 포함합니다:
+  ## 대화 요약
+  ## 현재 관심 종목
+  ## 사용자 선호 및 제약
+  ## 기존 판단 및 대응 조건
+  ## 위험, 데이터 시점 및 미해결 질문
 """
 
 
@@ -73,11 +88,11 @@ class AgentChatContextBundle:
     diagnostics: Dict[str, Any]
 
 
-def build_summary_message(summary_text: str) -> Dict[str, str]:
+def build_summary_message(summary_text: str, report_language: str = "zh") -> Dict[str, str]:
     """Build the synthetic summary message injected into chat history."""
     return {
         "role": "user",
-        "content": f"{SUMMARY_USER_PREFIX}\n{summary_text.strip()}",
+        "content": f"{'[시스템 생성 과거 대화 요약, 현재 대화 연속성을 위한 참고]' if normalize_report_language(report_language) == 'ko' else SUMMARY_USER_PREFIX}\n{summary_text.strip()}",
     }
 
 
@@ -100,16 +115,18 @@ def estimate_messages_tokens(messages: Sequence[Dict[str, Any]], config: Any) ->
 def build_summary_messages(
     previous_summary: str,
     messages: Sequence[VisibleMessage],
+    report_language: str = "zh",
 ) -> List[Dict[str, str]]:
     """Build the text-only summary request messages."""
+    language = normalize_report_language(report_language)
     sections: List[str] = []
     if previous_summary.strip():
-        sections.append("已有滚动摘要：\n" + previous_summary.strip())
-    sections.append("本次需要纳入摘要的新增对话：")
+        sections.append(("기존 누적 요약:\n" if language == "ko" else "已有滚动摘要：\n") + previous_summary.strip())
+    sections.append("이번 요약에 포함할 새 대화:" if language == "ko" else "本次需要纳入摘要的新增对话：")
     sections.append(_render_visible_messages(messages))
     user_payload = "\n\n".join(sections).strip()
     return [
-        {"role": "system", "content": SUMMARY_SYSTEM_PROMPT},
+        {"role": "system", "content": SUMMARY_SYSTEM_PROMPT_KO if language == "ko" else SUMMARY_SYSTEM_PROMPT},
         {"role": "user", "content": user_payload},
     ]
 
@@ -122,6 +139,7 @@ def build_visible_chat_history(
     allow_llm_compression: bool = True,
     db_manager: Optional[DatabaseManager] = None,
     source_snapshot: Optional[Dict[str, Any]] = None,
+    report_language: str = "zh",
 ) -> List[Dict[str, str]]:
     """Return visible chat history according to the compression state table."""
     state = _build_visible_history_state(
@@ -131,6 +149,7 @@ def build_visible_chat_history(
         allow_llm_compression=allow_llm_compression,
         db_manager=db_manager,
         source_snapshot=source_snapshot,
+        report_language=report_language,
     )
     return _strip_internal_message_ids(state.messages)
 
@@ -142,6 +161,7 @@ def build_agent_chat_context_bundle(
     *,
     db_manager: Optional[DatabaseManager] = None,
     source_snapshot: Optional[Dict[str, Any]] = None,
+    report_language: str = "zh",
 ) -> AgentChatContextBundle:
     """Return id-spliced visible history plus provider trace messages.
 
@@ -153,6 +173,7 @@ def build_agent_chat_context_bundle(
     snapshot = _history_snapshot(db, session_id, source_snapshot)
     state = _build_visible_history_state(
         session_id, llm_adapter, config, db_manager=db, source_snapshot=snapshot,
+        report_language=report_language,
     )
     diagnostics = TraceDiagnostics(visible_tokens=state.visible_tokens)
     resolution = resolve_agent_litellm_route(config)
@@ -250,6 +271,7 @@ def _build_visible_history_state(
     allow_llm_compression: bool = True,
     db_manager: Optional[DatabaseManager] = None,
     source_snapshot: Optional[Dict[str, Any]] = None,
+    report_language: str = "zh",
 ) -> VisibleHistoryState:
     """Return visible history with private ``_message_id`` anchors."""
     db = db_manager if db_manager is not None else get_db()
@@ -286,7 +308,7 @@ def _build_visible_history_state(
     protected_ids = {msg.id for msg in protected_tail}
     uncovered_messages = [msg for msg in visible_messages if msg.id > covered_message_id]
     candidate = (
-        [build_summary_message(previous_summary)] + _to_chat_messages(uncovered_messages, include_ids=True)
+        [build_summary_message(previous_summary, report_language)] + _to_chat_messages(uncovered_messages, include_ids=True)
         if previous_summary
         else _to_chat_messages(visible_messages, include_ids=True)
     )
@@ -310,7 +332,7 @@ def _build_visible_history_state(
                 "Conversation context compression skipped for session %s: protected tail exceeds trigger",
                 session_id,
             )
-            messages = [build_summary_message(previous_summary)] + _to_chat_messages(protected_tail, include_ids=True)
+            messages = [build_summary_message(previous_summary, report_language)] + _to_chat_messages(protected_tail, include_ids=True)
             return VisibleHistoryState(
                 messages=messages,
                 visible_ids={msg.id for msg in protected_tail},
@@ -340,6 +362,7 @@ def _build_visible_history_state(
         previous_summary=previous_summary,
         to_summarize=to_summarize,
         max_tokens=preset.summary_target_tokens,
+        report_language=report_language,
     )
     if summary_text:
         new_covered_message_id = max(msg.id for msg in to_summarize)
@@ -370,7 +393,7 @@ def _build_visible_history_state(
             if current_summary:
                 current_visible = [message for message in current_visible
                                    if message.id > current_summary["covered_message_id"]]
-                messages = [build_summary_message(current_summary["summary"])]
+                messages = [build_summary_message(current_summary["summary"], report_language)]
             else:
                 current_visible = current_visible[-20:]
                 messages = []
@@ -380,7 +403,7 @@ def _build_visible_history_state(
                 visible_ids={message.id for message in current_visible},
                 visible_tokens=estimate_messages_tokens(_strip_internal_message_ids(messages), config),
             )
-        messages = [build_summary_message(summary_text)] + _to_chat_messages(protected_tail, include_ids=True)
+        messages = [build_summary_message(summary_text, report_language)] + _to_chat_messages(protected_tail, include_ids=True)
         return VisibleHistoryState(
             messages=messages,
             visible_ids={msg.id for msg in protected_tail},
@@ -464,10 +487,11 @@ def _generate_summary(
     previous_summary: str,
     to_summarize: Sequence[VisibleMessage],
     max_tokens: int,
+    report_language: str = "zh",
 ) -> Tuple[Optional[str], Any]:
     try:
         response = llm_adapter.call_text(
-            build_summary_messages(previous_summary, to_summarize),
+            build_summary_messages(previous_summary, to_summarize, report_language),
             temperature=0,
             max_tokens=max_tokens,
             timeout=SUMMARY_LLM_TIMEOUT_SECONDS,

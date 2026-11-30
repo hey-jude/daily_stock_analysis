@@ -67,6 +67,54 @@ def _executor(backend: _Backend) -> AgentChatExecutor:
     )
 
 
+def test_chat_language_section_supports_korean() -> None:
+    from src.agent.executor import _build_language_section
+
+    section = _build_language_section("ko", chat_mode=True)
+
+    assert "한국어로 답변하세요" in section
+    assert "공두는 역배열(하락 배열)" in section
+    assert "乖离率는 이격도" in section
+    assert "所有面向用户" not in section
+
+
+def test_prepare_chat_localizes_default_policy_and_prior_context_for_korean() -> None:
+    from src.agent.executor import prepare_agent_chat
+    from src.agent.skills.defaults import CORE_TRADING_SKILL_POLICY_KO
+
+    with patch("src.agent.executor.build_visible_chat_history", return_value=[]):
+        prepared = prepare_agent_chat(
+        message="질문",
+        session_id="ko-context",
+        context={
+            "report_language": "ko",
+            "stock_code": "005930",
+            "stock_name": "삼성전자",
+            "previous_price": 70000,
+            "previous_change_pct": 1.2,
+            "previous_analysis_summary": {"summary": "기존 분석"},
+            "previous_strategy": {"action": "hold"},
+        },
+        config=SimpleNamespace(agent_context_compression_enabled=False),
+        context_llm_adapter=object(),
+        skill_instructions="",
+        default_skill_policy="## 默认技能基线\n默认",
+        use_legacy_default_prompt=False,
+        include_provider_trace=False,
+            db_manager=None,
+        )
+
+    assert CORE_TRADING_SKILL_POLICY_KO in prepared.system_prompt
+    assert "기본 거래 기준" in prepared.system_prompt
+    context = prepared.history_messages[-2]["content"]
+    assert context.startswith("[시스템 제공 과거 분석 문맥")
+    assert "종목 코드: 005930" in context
+    assert "종목명: 삼성전자" in context
+    assert "이전 분석 요약" in context
+    assert "이전 전략 분석" in context
+    assert prepared.history_messages[-1]["content"].startswith("네, 해당 종목")
+
+
 def test_dsa_owned_backend_keeps_provider_trace_roundtrip() -> None:
     backend = _Backend(runtime_owns_loop=False)
     prepared = PreparedAgentChat(

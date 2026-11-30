@@ -93,11 +93,31 @@ def object_mentions(text: str, registry: IndexRegistry, lookup: dict) -> tuple[O
     """Retain failed/ambiguous evidence at its own location, not a global flag."""
     mentions = []
     full_name_spans = []
-    for start, end, raw in extract_stock_code_spans(text):
-        try:
-            identities = (validate_chat_identity(raw, registry, lookup),)
-        except ValueError:
-            identities = ()
+    code_spans = extract_stock_code_spans(text)
+    standalone_ticker = re.fullmatch(r"\s*([a-z]{1,5})\s*", text)
+    if standalone_ticker and lookup["codes"].get(standalone_ticker.group(1).upper()):
+        start, end = standalone_ticker.span(1)
+        if not any(existing_start == start and existing_end == end for existing_start, existing_end, _ in code_spans):
+            code_spans.append((start, end, standalone_ticker.group(1)))
+    for start, end, raw in code_spans:
+        if raw.isascii() and raw.isalpha() and raw.islower():
+            # Lowercase tickers are accepted only when the selected catalogue
+            # has one unambiguous registered ticker for this exact token.
+            rows = lookup["codes"].get(raw.upper(), ())
+            candidates = set()
+            for code, _name, kind in rows:
+                try:
+                    identity = validate_chat_identity(code, registry, lookup)
+                except ValueError:
+                    continue
+                if kind == "stock":
+                    candidates.add(identity)
+            identities = tuple(candidates) if len(candidates) == 1 else ()
+        else:
+            try:
+                identities = (validate_chat_identity(raw, registry, lookup),)
+            except ValueError:
+                identities = ()
         mentions.append(ObjectMention(start, end, raw, "code", identities))
     codes = tuple(mentions)
     folded, positions = "", []
@@ -128,10 +148,7 @@ def object_mentions(text: str, registry: IndexRegistry, lookup: dict) -> tuple[O
                     adjacent.append(code.identity)
             identities = tuple(adjacent if len(adjacent) == 1 else candidates)
             mentions.append(ObjectMention(start, end, text[start:end], "name", identities))
-            if identities and any(
-                unicodedata.normalize("NFKC", label).strip().casefold() == name
-                for _code, label, _kind in rows
-            ):
+            if len(identities) == 1:
                 full_name_spans.append((start, end))
     # A registered full name is one lexical object. Its embedded aliases or
     # ticker-like fragments must not manufacture another discussion target.
@@ -151,11 +168,11 @@ def object_mentions(text: str, registry: IndexRegistry, lookup: dict) -> tuple[O
     return tuple(sorted(mentions, key=lambda item: (item.start, item.end)))
 
 
-_OPERATIONS = re.compile(r"换成|改看|切换到|分析|看看|研究|诊断|看")
+_OPERATIONS = re.compile(r"换成|改看|切换到|分析|看看|研究|诊断|看|분석|살펴|봐줘|알려줘")
 _SWITCHES = {"换成", "改看", "切换到"}
 _CLAUSE = re.compile(r"[，。！？!?；;,\n]")
 _ASIDE = re.compile(r"[，。！？!?；;,\n]|顺带|顺便|另外|然后|并(?:且)?(?:比较|对比)")
-_OBJECT_QUESTION = re.compile(r"\s*(?:现在|目前|当前)?(?:还)?(?:(?:能|可以|适合|值得)(?:买|卖|持有|投资)|(?:有)?什么|怎么样|如何)")
+_OBJECT_QUESTION = re.compile(r"\s*(?:现在|目前|当前)?(?:还)?(?:(?:能|可以|适合|值得)(?:买|卖|持有|投资)|(?:有)?什么|怎么样|如何|(?:분석|살펴|봐|알려)(?:해)?(?:줘|주세요)?)")
 
 
 def _qualification(text: str, operation) -> tuple[str, str]:
@@ -281,6 +298,12 @@ def decide_chat_object(message: str, current: Optional[StockIdentity], registry:
         for subject in mentions:
             if not re.fullmatch(r"\s*(?:请问\s*)?", text[:subject.start]):
                 continue
+            operation = re.match(r"\s*(?:분석|살펴|봐줘|알려줘)", text[subject.end:])
+            if operation is not None:
+                qualification, _prefix = _qualification(text, operation)
+                if qualification != "affirmative" or subject.identity is None:
+                    return ObjectDecision("clarify")
+                return ObjectDecision("confirm", target=subject, changes_target=True)
             question = _OBJECT_QUESTION.match(text, subject.end)
             if question is not None:
                 qualification, _prefix = _qualification(text, question)

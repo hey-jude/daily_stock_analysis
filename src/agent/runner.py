@@ -453,6 +453,7 @@ def run_agent_loop(
     max_wall_clock_seconds: Optional[float] = None,
     tool_call_timeout_seconds: Optional[float] = None,
     stock_scope: Optional[StockScope] = None,
+    report_language: str = "zh",
     emit_stage_events: bool = True,
 ) -> RunLoopResult:
     """Execute the ReAct LLM ↔ tool loop.
@@ -690,6 +691,7 @@ def run_agent_loop(
                 tool_call_timeout_seconds=tool_call_timeout_seconds,
                 tool_wait_timeout_seconds=remaining_timeout,
                 stock_scope=stock_scope,
+                report_language=report_language,
             )
 
             # Append tool results preserving original call order
@@ -1104,6 +1106,7 @@ def _execute_tools(
     tool_call_timeout_seconds: Optional[float] = None,
     tool_wait_timeout_seconds: Optional[float] = None,
     stock_scope: Optional[StockScope] = None,
+    report_language: str = "zh",
 ) -> List[Dict[str, Any]]:
     """Execute one or more tool calls, returning ordered result dicts.
 
@@ -1127,6 +1130,7 @@ def _execute_tools(
             tool_registry=tool_registry,
             stock_scope=stock_scope,
             non_retriable_tool_results=non_retriable_tool_results,
+            report_language=report_language,
         )
 
     def _exec_with_deadline(tc_item, per_tool_timeout, deadline_holder):

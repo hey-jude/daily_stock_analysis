@@ -221,6 +221,13 @@ def test_agent_system_prompts_require_phase_decision_contract() -> None:
         assert "`confidence_level` 不得为高" in prompt
 
 
+def test_chat_prompts_do_not_turn_tool_failures_into_market_block_claims() -> None:
+    for prompt in (CHAT_SYSTEM_PROMPT, LEGACY_DEFAULT_CHAT_SYSTEM_PROMPT):
+        assert "本次无法完成数据分析" in prompt
+        assert "不得将一次请求失败推断为系统或整个市场被封锁" in prompt
+        assert "不得推荐无关替代股票" in prompt
+
+
 # ============================================================
 # AgentExecutor Tests
 # ============================================================
@@ -1288,7 +1295,7 @@ class TestAgentExecutor(unittest.TestCase):
             and message["content"].startswith("[系统提供的历史分析上下文")
         ]
         assert context_messages
-        assert "大盘环境摘要" in context_messages[0]
+        assert "시장 환경 요약" in context_messages[0]
         assert "大盘退潮" in context_messages[0]
         assert "market_review_payload" not in context_messages[0]
 
@@ -1345,6 +1352,25 @@ class TestAgentExecutor(unittest.TestCase):
         self.assertIn("专注于趋势交易", prompt)
         self.assertIn("多头排列必须条件", prompt)
         self.assertIn("多头排列：MA5 > MA10 > MA20", prompt)
+
+    def test_explicit_skill_analysis_uses_korean_output_language(self):
+        adapter = _make_mock_adapter()
+        adapter.call_with_tools.return_value = LLMResponse(
+            content=json.dumps(SAMPLE_DASHBOARD, ensure_ascii=False),
+            tool_calls=[], usage={"total_tokens": 50}, provider="openai",
+        )
+        executor = AgentExecutor(
+            _make_registry_with_echo(), adapter,
+            skill_instructions="### Explicit strategy", default_skill_policy="", max_steps=2,
+        )
+
+        result = executor.run("Analyze stock", context={"stock_code": "AAPL", "report_language": "ko"})
+
+        self.assertTrue(result.success)
+        prompt = adapter.call_with_tools.call_args.args[0][0]["content"]
+        self.assertIn("### Explicit strategy", prompt)
+        self.assertIn("사용자에게 표시되는 모든 JSON 텍스트 값을 한국어로 작성합니다", prompt)
+        self.assertNotIn("所有面向用户的人类可读文本值必须使用中文", prompt)
 
     def test_simple_text_response(self):
         """Agent returns text immediately (no tool calls) with JSON dashboard."""
@@ -2135,9 +2161,9 @@ class TestBuildUserMessage(unittest.TestCase):
             },
         )
 
-        self.assertIn("大盘环境摘要", msg)
+        self.assertIn("시장 환경 요약", msg)
         self.assertIn("大盘退潮", msg)
-        self.assertLess(msg.index("大盘环境摘要"), msg.index("[系统已获取的实时行情]"))
+        self.assertLess(msg.index("시장 환경 요약"), msg.index("[系统已获取的实时行情]"))
         self.assertNotIn("market_review_payload", msg)
 
     def test_raw_daily_market_context_summary_is_not_injected_without_safe_context(self):

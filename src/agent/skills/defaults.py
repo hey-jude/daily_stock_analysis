@@ -93,6 +93,41 @@ The currently activated skills may refine the analysis perspective, but the defa
 - Strong trend stocks may relax the bias requirement; track with a light position but always set a stop-loss
 """
 
+CORE_TRADING_SKILL_POLICY_KO = """## 기본 거래 기준 (반드시 준수)
+
+현재 활성화된 스킬은 분석 관점을 세분화할 수 있지만, 기본 리스크 관리와 매매 원칙은 다음 기준을 따릅니다.
+
+### 1. 엄격한 진입 (고점 추격 금지)
+- **고점 추격 금지**: 주가가 MA5보다 5% 넘게 이격된 경우 매수하지 않습니다.
+- 이격도 2% 미만: 최적 매수 구간
+- 이격도 2~5%: 소액 진입 가능
+- 이격도 5% 초과: 추격 매수 금지, '관망'으로 판단
+
+### 2. 추세 매매 (추세에 따르기)
+- **정배열 필수 조건**: MA5 > MA10 > MA20
+- 정배열 종목만 거래하고 역배열 종목은 피합니다.
+- 이동평균선이 수렴하는 것보다 위로 확산하는 흐름을 선호합니다.
+
+### 3. 효율 우선 (매물대 구조)
+- 매물대 집중도 확인: 90% 집중도 15% 미만은 매물대가 집중된 상태입니다.
+- 수익 보유 비율: 수익 구간 보유자가 70~90%일 때 차익 실현을 경계합니다.
+- 평균 매입가와 현재가 비교: 현재가가 평균 매입가보다 5~15% 높은 상태를 양호하게 봅니다.
+
+### 4. 선호 매수 구간 (지지선 눌림)
+- **최적 진입**: 거래량이 줄며 MA5까지 눌린 뒤 지지를 확인하는 구간
+- **차선 진입**: MA10까지 눌린 뒤 지지를 확인하는 구간
+- **관망**: MA20 아래로 하락하면 관망합니다.
+
+### 5. 주요 리스크 점검
+- 대주주 지분 매각 공시, 실적 적자 전망, 규제 제재, 업종 정책 악재, 대규모 보호예수 해제
+
+### 6. 밸류에이션 (PE/PB)
+- PE가 뚜렷하게 높으면 리스크 항목에 명시합니다.
+
+### 7. 강한 추세 종목의 기준 완화
+- 강한 추세 종목은 이격도 기준을 일부 완화할 수 있으나, 낮은 비중으로 추적하고 손절 기준을 설정합니다.
+"""
+
 TECHNICAL_SKILL_RULES_EN = """## Default Skill Baseline
 
 Treat the currently activated skills as the primary analysis lens, but keep the
@@ -105,7 +140,7 @@ following default risk controls as the shared baseline:
 """
 
 
-def get_default_trading_skill_policy(*, explicit_skill_selection: bool) -> str:
+def get_default_trading_skill_policy(*, explicit_skill_selection: bool, report_language: str = "zh") -> str:
     """Return the legacy default trading baseline only for implicit/default runs.
 
     When a caller explicitly chooses a skill (via request payload or config),
@@ -114,6 +149,27 @@ def get_default_trading_skill_policy(*, explicit_skill_selection: bool) -> str:
     """
     if explicit_skill_selection:
         return ""
+    if report_language == "ko":
+        return CORE_TRADING_SKILL_POLICY_KO
+    if report_language == "en":
+        return CORE_TRADING_SKILL_POLICY_EN
+    return CORE_TRADING_SKILL_POLICY_ZH
+
+
+def localize_default_trading_skill_policy(policy: str, report_language: str) -> str:
+    """Localize the built-in baseline without altering custom skill policies."""
+    translations = {
+        CORE_TRADING_SKILL_POLICY_ZH: CORE_TRADING_SKILL_POLICY_ZH,
+        CORE_TRADING_SKILL_POLICY_EN: CORE_TRADING_SKILL_POLICY_EN,
+        CORE_TRADING_SKILL_POLICY_KO: CORE_TRADING_SKILL_POLICY_KO,
+    }
+    source = translations.get(policy)
+    if source is None:
+        return policy
+    if report_language == "ko":
+        return CORE_TRADING_SKILL_POLICY_KO
+    if report_language == "en":
+        return CORE_TRADING_SKILL_POLICY_EN
     return CORE_TRADING_SKILL_POLICY_ZH
 
 

@@ -106,6 +106,7 @@ class ToolAccessContext:
     audit_context: Dict[str, Any] = field(default_factory=dict)
     stock_identity: Any = None  # validated once, bound only for this handler call
     analysis_target: Any = None
+    report_language: str = "zh"
 
 
 @dataclass(frozen=True)
@@ -142,6 +143,12 @@ def get_tool_analysis_target(stock_code: str) -> Any:
     if target is None or target.canonical_id != identity.canonical_id or target.asset_type != identity.asset_type:
         raise ValueError("Strict tool handler lost its validated analysis target")
     return target
+
+
+def get_tool_report_language() -> str:
+    """Return the language selected for the current tool call (Chinese by default)."""
+    context = _ACTIVE_TOOL_CONTEXT.get()
+    return getattr(context, "report_language", "zh") if context is not None else "zh"
 
 
 _ACTIVE_TOOL_CONTEXT: contextvars.ContextVar[Optional[ToolAccessContext]] = contextvars.ContextVar(
@@ -349,6 +356,15 @@ def _validated_chat_tool_target(stock_scope: Any, value: str, registry: Any) -> 
     target = parse_analysis_target(value, registry)
     requested = StockIdentity.from_target(target, registry)
     if requested not in stock_scope.identities:
+        raw_code = value.strip()
+        if re.fullmatch(r"\d{6}", raw_code):
+            accepted = next((item for item in stock_scope.identities
+                             if item.canonical_id.endswith((".KS", ".KQ"))
+                             and item.canonical_id[:6] == raw_code), None)
+            if accepted is not None:
+                target = parse_analysis_target(accepted.stock_code, registry)
+                identity = replace(accepted, stock_name=accepted.stock_name or requested.stock_name)
+                return ToolStockAccess(identity, replace(target, raw_input=identity.stock_code))
         # Detect a requested accepted index that has silently become a stock.
         # Unrelated scope members are deliberately not revalidated here.
         if any(_normalize_index_key(value) in {_normalize_index_key(item.stock_code),
@@ -481,6 +497,7 @@ def execute_runner_tool_call(
     tool_registry: ToolRegistry,
     stock_scope: Any = None,
     non_retriable_tool_results: Optional[Dict[str, str]] = None,
+    report_language: str = "zh",
 ) -> tuple[Any, str, bool, float, bool, Optional[Dict[str, Any]]]:
     """Execute a single tool call using the legacy runner semantics."""
     t0 = time.time()
@@ -518,9 +535,11 @@ def execute_runner_tool_call(
     arguments = tool_call.arguments
     if identity is not None:
         arguments = dict(arguments, stock_code=identity.stock_code)
-        context_token = bind_tool_execution_context(ToolAccessContext(
-            stock_scope=stock_scope, stock_identity=identity, analysis_target=access.target,
-        ))
+    context_token = bind_tool_execution_context(ToolAccessContext(
+        stock_scope=stock_scope, stock_identity=identity,
+        analysis_target=access.target if access is not None else None,
+        report_language=report_language,
+    ))
     try:
         res = tool_registry.execute(tool_call.name, **arguments)
         res_str = serialize_tool_result(res)

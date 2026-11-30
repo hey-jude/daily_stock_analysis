@@ -238,7 +238,7 @@ class TestUSRealtimeRouting(unittest.TestCase):
         quote = manager.get_realtime_quote("AAPL")
         self.assertEqual((quote.source, quote.price, quote.pre_close, quote.volume),
                          (RealtimeSource.TOSSINVEST, 351.2, 348.0, 1000))
-        self.assertEqual((toss.calls, yf.calls), (1, 2))
+        self.assertEqual((toss.calls, yf.calls), (1, 1))
 
     @patch("src.config.get_config")
     def test_toss_failure_preserves_existing_longbridge_priority(self, mock_get_config):
@@ -257,7 +257,7 @@ class TestUSRealtimeRouting(unittest.TestCase):
         manager._longbridge_preferred = lambda capability="realtime_quote": True
         quote = manager.get_realtime_quote("AAPL")
         self.assertIs(quote, longbridge_quote)
-        self.assertEqual((toss.calls, longbridge.calls), (1, 2))
+        self.assertEqual((toss.calls, longbridge.calls), (1, 1))
 
 
 if __name__ == "__main__":

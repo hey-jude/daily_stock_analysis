@@ -548,7 +548,7 @@ class BacktestService:
 
         identity = resolve_daily_stock_identity(str(code).strip())
         if identity is None:
-            raise ValueError(f"非法股票代码格式: {code}")
+            raise ValueError(f"잘못된 종목 코드 형식입니다: {code}")
         return identity.normalized_code
 
     @staticmethod
@@ -641,19 +641,19 @@ class BacktestService:
         if processed == 0:
             if has_matching_analysis:
                 diagnostics["empty_reason"] = "no_new_results"
-                message = "历史分析记录已存在，当前筛选条件下没有新的回测任务可执行。"
+                message = "기존 분석 이력이 있지만 현재 필터 조건에 해당하는 새 백테스트 작업이 없습니다."
             else:
                 diagnostics["empty_reason"] = "no_matching_analysis"
-                message = "未找到符合条件的历史分析记录，请检查股票代码、分析日期范围、最小天龄或是否已生成历史分析。"
+                message = "조건에 맞는 분석 이력을 찾지 못했습니다. 종목 코드, 분석 날짜 범위, 최소 경과일, 분석 이력 생성 여부를 확인하세요."
         elif completed == 0 and insufficient > 0 and errors == 0:
             diagnostics["empty_reason"] = "insufficient_daily_data"
-            message = "已找到历史分析记录，但可用日线行情不足，无法完成回测。"
+            message = "분석 이력은 찾았지만 사용 가능한 일봉 시세가 부족해 백테스트를 완료할 수 없습니다."
         elif completed == 0 and errors > 0:
             diagnostics["empty_reason"] = "evaluation_error"
-            message = "已找到历史分析记录，但回测计算失败，请查看后端日志或放宽筛选条件。"
+            message = "분석 이력은 찾았지만 백테스트 계산에 실패했습니다. 백엔드 로그를 확인하거나 필터 조건을 완화하세요."
         elif saved == 0 and completed == 0:
             diagnostics["empty_reason"] = "no_new_results"
-            message = "没有写入新的回测结果；如需覆盖已有结果，请启用强制重跑。"
+            message = "새 백테스트 결과가 저장되지 않았습니다. 기존 결과를 덮어쓰려면 강제 재실행을 켜세요."
 
         if message:
             diagnostics["message"] = message

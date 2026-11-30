@@ -5,11 +5,55 @@ from datetime import date, datetime, timezone
 import unittest
 from unittest.mock import MagicMock, patch
 
-from src.core.pipeline import StockAnalysisPipeline
+from src.core.pipeline import StockAnalysisPipeline, _stock_log_name
 
 
 class PipelineFetchErrorTestCase(unittest.TestCase):
     """`fetch_and_save_stock_data` should preserve the original exception."""
+
+    @patch.object(StockAnalysisPipeline, "_resolve_resume_target_date", return_value=date(2026, 11, 25))
+    def test_resume_log_localizes_tesla_name(self, _mock_target):
+        pipeline = StockAnalysisPipeline.__new__(StockAnalysisPipeline)
+        pipeline.fetcher_manager = MagicMock()
+        pipeline.fetcher_manager.get_stock_name.return_value = "特斯拉"
+        pipeline.db = MagicMock()
+        pipeline.db.has_today_data.return_value = True
+
+        with self.assertLogs("src.core.pipeline", level="INFO") as logs:
+            self.assertEqual(pipeline.fetch_and_save_stock_data("TSLA"), (True, None))
+
+        self.assertTrue(any("Tesla, Inc.(TSLA) 2026-11-25" in line for line in logs.output))
+        pipeline.fetcher_manager.get_daily_data.assert_not_called()
+
+    def test_stock_log_name_uses_trusted_aliases_without_changing_source_name(self):
+        source_name = "特斯拉"
+        with patch("src.core.pipeline.get_korean_stock_search_names", return_value=(source_name,)), patch(
+            "src.core.pipeline.foreign_stock_english_aliases",
+            return_value=("Tesla, Inc.", "Tesla"),
+        ):
+            self.assertEqual(_stock_log_name("TSLA", source_name), "Tesla, Inc.")
+        self.assertEqual(source_name, "特斯拉")
+
+    def test_stock_log_name_falls_back_to_code_without_trusted_translation(self):
+        with patch("src.core.pipeline.get_korean_stock_search_names", return_value=("贵州茅台",)), patch(
+            "src.core.pipeline.foreign_stock_english_aliases", return_value=(),
+        ):
+            self.assertEqual(_stock_log_name("600519", "贵州茅台"), "600519")
+
+    def test_stock_log_name_prefers_indexed_korean_name(self):
+        with patch(
+            "src.core.pipeline.get_korean_stock_search_names",
+            return_value=("삼성전자", "Samsung Electronics"),
+        ):
+            self.assertEqual(_stock_log_name("005930.KS", "三星电子"), "삼성전자")
+
+    def test_stock_log_name_retains_non_han_names(self):
+        with patch("src.core.pipeline.get_korean_stock_search_names") as korean_names, patch(
+            "src.core.pipeline.foreign_stock_english_aliases"
+        ) as english_aliases:
+            self.assertEqual(_stock_log_name("AAPL", "Apple"), "Apple")
+        korean_names.assert_not_called()
+        english_aliases.assert_not_called()
 
     def test_fetch_and_save_handles_stock_name_lookup_failure(self):
         pipeline = StockAnalysisPipeline.__new__(StockAnalysisPipeline)

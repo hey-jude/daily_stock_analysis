@@ -14,7 +14,7 @@ _MISSING_STOCK_MESSAGE = "未配置 STOCK_LIST。请设置至少一个股票代�
 def _config():
     issues = [
         ConfigIssue(severity="error", message=_MISSING_STOCK_MESSAGE, field="STOCK_LIST"),
-        ConfigIssue(severity="warning", message="未配置通知渠道，将不发送推送通知", field="WECHAT_WEBHOOK_URL"),
+        ConfigIssue(severity="warning", message="알림 채널이 설정되지 않아 푸시 알림을 보내지 않습니다", field="WECHAT_WEBHOOK_URL"),
         ConfigIssue(severity="error", message="no llm", field="LITELLM_MODEL"),
     ]
     return SimpleNamespace(validate_structured=lambda: issues)
@@ -23,7 +23,7 @@ def _config():
 def test_all_warnings_kept_without_overriding_args():
     args = SimpleNamespace(stocks=None, portfolio=None, no_notify=False)
     assert main._startup_config_warnings(_config(), args) == [
-        _MISSING_STOCK_MESSAGE, "未配置通知渠道，将不发送推送通知", "no llm"
+        _MISSING_STOCK_MESSAGE, "알림 채널이 설정되지 않아 푸시 알림을 보내지 않습니다", "no llm"
     ]
 
 
@@ -36,18 +36,18 @@ def test_cli_overrides_filter_real_config_messages_without_mutating_config():
     config = Config(stock_list=[])
     original = config.validate()
     assert _MISSING_STOCK_MESSAGE in original
-    assert "未配置通知渠道，将不发送推送通知" in original
+    assert "알림 채널이 설정되지 않아 푸시 알림을 보내지 않습니다" in original
     args = SimpleNamespace(stocks="600519", no_notify=True)
     assert main._startup_config_warnings(config, args) == [
         message for message in original
-        if message not in (_MISSING_STOCK_MESSAGE, "未配置通知渠道，将不发送推送通知")
+        if message not in (_MISSING_STOCK_MESSAGE, "알림 채널이 설정되지 않아 푸시 알림을 보내지 않습니다")
     ]
     assert config.validate() == original
 
 
 def test_portfolio_resolves_missing_stock_list():
     args = SimpleNamespace(stocks=None, portfolio="futu", no_notify=False)
-    assert main._startup_config_warnings(_config(), args) == ["未配置通知渠道，将不发送推送通知", "no llm"]
+    assert main._startup_config_warnings(_config(), args) == ["알림 채널이 설정되지 않아 푸시 알림을 보내지 않습니다", "no llm"]
 
 
 def test_cli_stocks_do_not_hide_other_stock_related_issues():

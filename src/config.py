@@ -3901,7 +3901,7 @@ class Config:
         if not self.tushare_token:
             issues.append(ConfigIssue(
                 severity="info",
-                message="未配置 Tushare Token，将使用其他数据源",
+                message="Tushare 토큰이 설정되지 않아 다른 데이터 소스를 사용합니다",
                 field="TUSHARE_TOKEN",
             ))
 
@@ -3928,8 +3928,8 @@ class Config:
             issues.append(ConfigIssue(
                 severity="error",
                 message=(
-                    "GENERATION_FALLBACK_BACKEND 当前支持 litellm、与 primary 相同的 no-op 值，或空字符串。"
-                    f"已配置的值为：{generation_fallback_backend}。"
+                    "GENERATION_FALLBACK_BACKEND에는 litellm, 주 백엔드와 같은 값(대체 없음), 빈 문자열을 사용할 수 있습니다. "
+                    f"현재 설정값: {generation_fallback_backend}"
                 ),
                 field="GENERATION_FALLBACK_BACKEND",
             ))
@@ -4267,7 +4267,7 @@ class Config:
         if not has_notification:
             issues.append(ConfigIssue(
                 severity="warning",
-                message="未配置通知渠道，将不发送推送通知",
+                message="알림 채널이 설정되지 않아 푸시 알림을 보내지 않습니다",
                 field="WECHAT_WEBHOOK_URL",
             ))
 
@@ -4400,16 +4400,16 @@ class Config:
         ):
             suggestions = []
             if has_feishu_app_credentials_complete:
-                suggestions.append("配置 FEISHU_CHAT_ID 开启 App Bot 主动推送")
-                suggestions.append("开启 FEISHU_STREAM_ENABLED 使用应用机器人事件订阅")
+                suggestions.append("FEISHU_CHAT_ID를 설정하여 App Bot 알림 활성화")
+                suggestions.append("FEISHU_STREAM_ENABLED를 켜서 App Bot 이벤트 구독")
             else:
-                suggestions.append("补齐 FEISHU_APP_ID / FEISHU_APP_SECRET 后配置 FEISHU_CHAT_ID 开启 App Bot 主动推送")
-            suggestions.append("配置 FEISHU_WEBHOOK_URL 使用自定义机器人 Webhook 推送")
+                suggestions.append("FEISHU_APP_ID / FEISHU_APP_SECRET를 입력한 후 FEISHU_CHAT_ID를 설정하여 App Bot 알림 활성화")
+            suggestions.append("FEISHU_WEBHOOK_URL을 설정하여 사용자 지정 봇으로 알림 전송")
             issues.append(ConfigIssue(
                 severity="warning",
-                message="仅配置 FEISHU_APP_ID / FEISHU_APP_SECRET 不会开启飞书静态通知。"
-                        + " 请选择以下方式之一："
-                        + "；".join(suggestions) + "。",
+                message="FEISHU_APP_ID / FEISHU_APP_SECRET만 설정하면 Feishu 푸시 알림이 활성화되지 않습니다."
+                        + " 다음 중 하나를 선택하세요. "
+                        + " / ".join(suggestions) + ".",
                 field="FEISHU_CHAT_ID",
             ))
 

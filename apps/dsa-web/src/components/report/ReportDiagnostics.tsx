@@ -1,7 +1,10 @@
 import type React from 'react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Activity, Check, ChevronDown, Copy, TriangleAlert, Workflow } from 'lucide-react';
+import { useUiLanguage } from '../../contexts/UiLanguageContext';
+import { localizeRunFlowCopy } from '../run-flow/utils';
 import { historyApi } from '../../api/history';
+import { copyTextToClipboard } from '../../utils/clipboard';
 import { formatUiText, UI_TEXT } from '../../i18n/uiText';
 import type {
   ReportLanguage,
@@ -10,7 +13,6 @@ import type {
   RunDiagnosticStatus,
   RunDiagnosticSummary,
 } from '../../types/analysis';
-import { copyTextToClipboard } from '../../utils/clipboard';
 import { normalizeReportLanguage } from '../../utils/reportLanguage';
 import { Badge, Button, Card, StatusDot } from '../common';
 
@@ -114,13 +116,13 @@ const TEXT = {
     trigger: '트리거',
     overall: {
       normal: '정상',
-      degraded: '부분 강등',
+      degraded: '일부 대체 처리',
       failed: '실패',
       unknown: '알 수 없음',
     },
     component: {
       ok: '정상',
-      degraded: '최근 실패 후 강등',
+      degraded: '실패 후 대체 처리',
       failed: '실패',
       unknown: '알 수 없음',
       not_configured: '미설정',
@@ -172,7 +174,9 @@ export const ReportDiagnostics: React.FC<ReportDiagnosticsProps> = ({
   language = 'zh',
   onOpenRunFlow,
 }) => {
-  const reportLanguage = normalizeReportLanguage(language);
+  const { uiLanguage } = useUiLanguage();
+  const reportLanguage = uiLanguage === 'ko' ? 'ko' : normalizeReportLanguage(language);
+  const localizeDiagnosticText = (value: string) => localizeRunFlowCopy(value, reportLanguage);
   const text = TEXT[reportLanguage];
   const runFlowText = UI_TEXT[reportLanguage === 'ko' ? 'en' : reportLanguage];
   const [fetchState, setFetchState] = useState<{
@@ -221,6 +225,12 @@ export const ReportDiagnostics: React.FC<ReportDiagnosticsProps> = ({
       active = false;
     };
   }, [recordId, summary]);
+
+  useEffect(() => () => {
+    if (resetCopiedTimerRef.current !== null) {
+      window.clearTimeout(resetCopiedTimerRef.current);
+    }
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -276,13 +286,12 @@ export const ReportDiagnostics: React.FC<ReportDiagnosticsProps> = ({
       resetCopiedTimerRef.current = null;
     }
   }, [copyIdentity]);
-
   if (!visibleSummary) {
     return null;
   }
 
   const statusStyle = OVERALL_STATUS_STYLE[visibleSummary.status] || OVERALL_STATUS_STYLE.unknown;
-  const statusLabel = text.overall[visibleSummary.status] || visibleSummary.statusLabel;
+  const statusLabel = text.overall[visibleSummary.status] || localizeDiagnosticText(visibleSummary.statusLabel);
   const components = getOrderedComponents(visibleSummary.components);
   const traceId = compactId(visibleSummary.traceId);
   const taskId = compactId(visibleSummary.taskId);
@@ -297,7 +306,7 @@ export const ReportDiagnostics: React.FC<ReportDiagnosticsProps> = ({
     components: components.reduce<Record<string, Record<string, unknown>>>((payload, component) => {
       payload[component.key] = {
         status: component.status,
-        message: component.message,
+        message: localizeDiagnosticText(component.message),
         details: component.details || {},
       };
       return payload;
@@ -319,34 +328,39 @@ export const ReportDiagnostics: React.FC<ReportDiagnosticsProps> = ({
 
     const token = ++copyTokenRef.current;
     const targetIdentity = copyIdentity;
-    const ok = await copyTextToClipboard(visibleSummary.copyText, {
-      shouldFallback: () => mountedRef.current && copyTokenRef.current === token,
-    });
-    if (!mountedRef.current || copyTokenRef.current !== token) {
-      return;
-    }
-    setCopyState({ key: targetIdentity, status: ok ? 'copied' : 'failed' });
-    if (!ok) {
-      console.error('Copy diagnostics failed: clipboard unavailable');
-    }
-    if (resetCopiedTimerRef.current !== null) {
-      window.clearTimeout(resetCopiedTimerRef.current);
-    }
-    resetCopiedTimerRef.current = window.setTimeout(() => {
-      resetCopiedTimerRef.current = null;
+    try {
+      const copied = await copyTextToClipboard(visibleSummary.copyText, {
+        shouldFallback: () => mountedRef.current && copyTokenRef.current === token,
+      });
       if (!mountedRef.current || copyTokenRef.current !== token) {
         return;
       }
-      setCopyState({ key: targetIdentity, status: 'idle' });
-    }, 2000);
+      setCopyState({ key: targetIdentity, status: copied ? 'copied' : 'failed' });
+      if (!copied) {
+        console.error('Copy diagnostics failed: clipboard unavailable');
+      }
+      if (resetCopiedTimerRef.current !== null) {
+        window.clearTimeout(resetCopiedTimerRef.current);
+      }
+      resetCopiedTimerRef.current = window.setTimeout(() => {
+        resetCopiedTimerRef.current = null;
+        if (!mountedRef.current || copyTokenRef.current !== token) {
+          return;
+        }
+        setCopyState({ key: targetIdentity, status: 'idle' });
+      }, 2000);
+    } catch (err) {
+      if (mountedRef.current && copyTokenRef.current === token) {
+        console.error('Copy diagnostics failed:', err);
+        setCopyState({ key: targetIdentity, status: 'failed' });
+      }
+    }
   };
+
   const copyStatus = copyState.key === copyIdentity ? copyState.status : 'idle';
-  const copyButtonLabel =
-    copyStatus === 'copied'
-      ? text.copied
-      : copyStatus === 'failed'
-        ? text.copyFailed
-        : text.copy;
+  const copyButtonLabel = copyStatus === 'copied'
+    ? text.copied
+    : copyStatus === 'failed' ? text.copyFailed : text.copy;
 
   return (
     <Card variant="bordered" padding="none" className="home-panel-card text-left">
@@ -382,7 +396,7 @@ export const ReportDiagnostics: React.FC<ReportDiagnosticsProps> = ({
           <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
             <div className="min-w-0 space-y-2">
               <p className="text-sm leading-6 text-foreground">
-                {visibleSummary.reason}
+                {localizeDiagnosticText(visibleSummary.reason)}
               </p>
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-text">
                 {traceId ? (
@@ -427,13 +441,7 @@ export const ReportDiagnostics: React.FC<ReportDiagnosticsProps> = ({
                 aria-label={copyButtonLabel}
                 className={`shrink-0 ${copyStatus === 'failed' ? 'text-danger' : ''}`}
               >
-                {copyStatus === 'copied' ? (
-                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                ) : copyStatus === 'failed' ? (
-                  <TriangleAlert className="h-3.5 w-3.5" aria-hidden="true" />
-                ) : (
-                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
+                {copyStatus === 'copied' ? <Check className="h-3.5 w-3.5" /> : copyStatus === 'failed' ? <TriangleAlert className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                 {copyButtonLabel}
               </Button>
             </div>
@@ -450,10 +458,10 @@ export const ReportDiagnostics: React.FC<ReportDiagnosticsProps> = ({
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-foreground">
-                          {component.label}
+                          {localizeDiagnosticText(component.label)}
                         </p>
                         <p className="mt-1 text-xs leading-5 text-secondary-text">
-                          {component.message}
+                          {localizeDiagnosticText(component.message)}
                         </p>
                       </div>
                       <Badge variant={componentStyle.variant} className="shrink-0 gap-1.5 shadow-none">

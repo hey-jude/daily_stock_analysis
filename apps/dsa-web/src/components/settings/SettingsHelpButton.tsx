@@ -99,7 +99,7 @@ export const SettingsHelpButton: React.FC<SettingsHelpButtonProps> = ({
   docs: providedDocs,
   description,
 }) => {
-  const { language, t } = useUiLanguage();
+  const { language, chineseOnly, t } = useUiLanguage();
   const help = getSettingsHelpContent(helpKey ?? schema?.helpKey, description, language);
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -278,7 +278,9 @@ export const SettingsHelpButton: React.FC<SettingsHelpButtonProps> = ({
                             rel="noreferrer"
                             target="_blank"
                           >
-                            <span>{doc.label}</span>
+                            <span>{doc.label === 'LLM 配置指南：问股可见对话上下文压缩'
+                              ? chineseOnly(doc.label, 'LLM 설정 가이드: 주식 상담 대화 압축')
+                              : doc.label}</span>
                             <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
                           </a>
                         ))}

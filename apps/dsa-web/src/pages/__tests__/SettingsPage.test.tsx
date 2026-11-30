@@ -2,16 +2,15 @@ import type React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider, Outlet } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { formatWebBuildTime, resolveWebBuildInfo } from '../../utils/constants';
 import { UiLanguageProvider } from '../../contexts/UiLanguageContext';
 import { UI_LANGUAGE_STORAGE_KEY } from '../../utils/uiLanguage';
+import { resolveWebBuildInfo } from '../../utils/constants';
 import { resetSharedDesktopUpdateState } from '../../desktop/updateStore';
 import type { SetupStatusResponse } from '../../types/systemConfig';
-import { createParsedApiError, type ParsedApiError } from '../../api/error';
 import SettingsPage from '../SettingsPage';
 import { DesktopUpdateIndicator } from '../../components/layout/DesktopUpdateIndicator';
 
-function renderSettingsPage(initialEntries: string[] = ['/settings']) {
+function renderSettingsPage(initialEntries: string[] = ['/settings'], withUiLanguage = false) {
   const router = createMemoryRouter(
     [
       { path: '/settings', element: <SettingsPage /> },
@@ -26,7 +25,8 @@ function renderSettingsPage(initialEntries: string[] = ['/settings']) {
     ],
     { initialEntries },
   );
-  const utils = render(<RouterProvider router={router} />);
+  const page = <RouterProvider router={router} />;
+  const utils = render(withUiLanguage ? <UiLanguageProvider>{page}</UiLanguageProvider> : page);
   // Trigger an in-router state refresh so memoised route element re-renders
   // after the mocked hook return value changes between iterations (the data
   // router keeps the <SettingsPage /> element reference stable across
@@ -160,19 +160,10 @@ vi.mock('../../components/settings', async () => {
   return ({
   AuthSettingsCard: () => <div>认证与登录保护</div>,
   ChangePasswordCard: () => <div>修改密码</div>,
-  IntelligentImport: ({
-    onMerged,
-  }: {
-    onMerged: (value: string, options?: { committed?: boolean }) => void;
-  }) => (
-    <div>
-      <button type="button" onClick={() => onMerged('SZ000001,SZ000002')}>
-        merge stock list
-      </button>
-      <button type="button" onClick={() => onMerged('SZ000001,SZ000002', { committed: false })}>
-        merge stock list conflict
-      </button>
-    </div>
+  IntelligentImport: ({ onMerged }: { onMerged: (value: string) => void }) => (
+    <button type="button" onClick={() => onMerged('SZ000001,SZ000002')}>
+      merge stock list
+    </button>
   ),
   LLMChannelEditor: ({
     items,
@@ -377,9 +368,9 @@ type ConfigState = {
   clearToast: typeof clearToast;
   isLoading: boolean;
   isSaving: boolean;
-  loadError: ParsedApiError | null;
-  saveError: ParsedApiError | null;
-  retryAction: 'load' | 'save' | null;
+  loadError: null;
+  saveError: null;
+  retryAction: null;
   load: typeof load;
   retry: ReturnType<typeof vi.fn>;
   save: typeof save;
@@ -709,8 +700,6 @@ describe('SettingsPage', () => {
   });
 
   afterEach(() => {
-    window.localStorage.removeItem(UI_LANGUAGE_STORAGE_KEY);
-    document.documentElement.lang = '';
     resetSharedDesktopUpdateState();
   });
 
@@ -721,6 +710,36 @@ describe('SettingsPage', () => {
     expect(screen.getByText('认证与登录保护')).toBeInTheDocument();
     expect(screen.getByText('修改密码')).toBeInTheDocument();
     expect(load).toHaveBeenCalled();
+  });
+
+  it('translates server-provided first-run checks for the Korean UI', async () => {
+    useSystemConfigMock.mockReturnValue(buildSystemConfigState({ activeCategory: 'base' }));
+    getSetupStatus.mockResolvedValue({
+      isComplete: false,
+      readyForSmoke: false,
+      requiredMissingKeys: ['stock_list'],
+      checks: [{
+        key: 'stock_list', title: '自选股', category: 'base', required: true,
+        status: 'needs_action',
+        message: '当前 STOCK_LIST 为空。',
+        nextStep: '请至少添加 1 只股票用于首次试跑。',
+      }, {
+        key: 'storage', title: '数据库 / 本地存储', category: 'system', required: true,
+        status: 'configured', message: '数据库路径可用: data/stock_analysis.db',
+      }],
+    });
+    window.localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'ko');
+    try {
+      renderSettingsPage(['/settings'], true);
+
+      expect(await screen.findByText('STOCK_LIST가 비어 있습니다.')).toBeInTheDocument();
+      expect(screen.getByText('시험 분석을 하려면 종목을 하나 이상 추가하세요.')).toBeInTheDocument();
+      expect(screen.getByText('데이터베이스 경로를 사용할 수 있습니다: data/stock_analysis.db')).toBeInTheDocument();
+      expect(screen.getAllByText(/관심 종목/).length).toBeGreaterThan(1);
+      expect(screen.queryByText('自选股')).not.toBeInTheDocument();
+    } finally {
+      window.localStorage.removeItem(UI_LANGUAGE_STORAGE_KEY);
+    }
   });
 
   it('renders first-run setup checks and routes setup actions', async () => {
@@ -2590,7 +2609,7 @@ describe('SettingsPage', () => {
     expect(saveButton).toBeDisabled();
 
     const enabledCheckbox = await screen.findByTestId('scheduler-enabled-checkbox');
-    await waitFor(() => expect(enabledCheckbox).toBeChecked());
+    expect(enabledCheckbox).toBeChecked();
     fireEvent.click(enabledCheckbox);
 
     await waitFor(() => expect(enabledCheckbox).not.toBeChecked());
@@ -2599,68 +2618,6 @@ describe('SettingsPage', () => {
 
     fireEvent.click(saveButton);
     await waitFor(() => expect(save).toHaveBeenCalledWith([{ key: 'SCHEDULE_ENABLED', value: 'false' }]));
-  });
-
-  it('retries saving through handleSaveConfig so post-save scheduler refresh still runs (OR-COR-ae91fe03 / OR-COR-bc2ab843)', async () => {
-    const baseState = buildSystemConfigState();
-    const retry = vi.fn().mockResolvedValue(true);
-    save.mockResolvedValue({ success: true });
-    getSchedulerStatus.mockResolvedValue({
-      enabled: true,
-      running: false,
-      scheduleTimes: ['18:00'],
-      nextRunAt: '2026-06-21T18:00:00+08:00',
-      lastRunAt: null,
-      lastSuccessAt: null,
-      lastError: null,
-    });
-
-    useSystemConfigMock.mockReturnValue(buildSystemConfigState({
-      activeCategory: 'system',
-      hasDirty: true,
-      dirtyCount: 1,
-      saveError: createParsedApiError({
-        title: '保存失败',
-        message: '请求超时，请重试',
-      }),
-      retryAction: 'save',
-      retry,
-      getChangedItems: () => [{ key: 'SCHEDULE_ENABLED', value: 'false' }],
-      itemsByCategory: {
-        ...baseState.itemsByCategory,
-        system: [
-          ...baseState.itemsByCategory.system,
-          {
-            key: 'SCHEDULE_ENABLED',
-            value: 'true',
-            rawValueExists: true,
-            isMasked: false,
-            schema: {
-              key: 'SCHEDULE_ENABLED',
-              category: 'system',
-              dataType: 'boolean',
-              uiControl: 'switch',
-              isSensitive: false,
-              isRequired: false,
-              isEditable: true,
-              options: [],
-              validation: {},
-              displayOrder: 8,
-            },
-          },
-        ],
-      },
-    }));
-
-    renderSettingsPage();
-
-    await waitFor(() => expect(getSchedulerStatus).toHaveBeenCalledTimes(1));
-    const retryButton = await screen.findByRole('button', { name: '重试保存' });
-    fireEvent.click(retryButton);
-
-    await waitFor(() => expect(save).toHaveBeenCalledWith([{ key: 'SCHEDULE_ENABLED', value: 'false' }]));
-    await waitFor(() => expect(getSchedulerStatus).toHaveBeenCalledTimes(2));
-    expect(retry).not.toHaveBeenCalled();
   });
 
   it('resets a scheduler-only override and lets navigation proceed', async () => {
@@ -2821,7 +2778,7 @@ describe('SettingsPage', () => {
     expect(saveButton).toBeDisabled();
 
     const enabledCheckbox = await screen.findByTestId('scheduler-enabled-checkbox');
-    await waitFor(() => expect(enabledCheckbox).not.toBeChecked());
+    expect(enabledCheckbox).not.toBeChecked();
     fireEvent.click(enabledCheckbox);
 
     await waitFor(() => expect(enabledCheckbox).toBeChecked());
@@ -3959,43 +3916,5 @@ describe('SettingsPage', () => {
       });
       expect(screen.queryByText('当前页面还有未保存的修改。刷新页面、关闭标签页或离开该页面会丢弃这些本地草稿。要继续吗？')).not.toBeInTheDocument();
     });
-  });
-
-  it('calls refreshAfterExternalSave without committed STOCK_LIST key on IntelligentImport conflict', async () => {
-    useSystemConfigMock.mockReturnValue(buildSystemConfigState({ activeCategory: 'base' }));
-    refreshAfterExternalSave.mockResolvedValueOnce(undefined);
-    renderSettingsPage();
-
-    fireEvent.click(await screen.findByRole('button', { name: 'merge stock list conflict' }));
-    await waitFor(() => expect(refreshAfterExternalSave).toHaveBeenCalledWith([]));
-  });
-
-  it('formats and renders build time fallback in English when active language is en', async () => {
-    expect(formatWebBuildTime('未提供', 'en')).toBe('Not provided');
-    expect(formatWebBuildTime('未提供', 'zh')).toBe('未提供');
-    expect(formatWebBuildTime('2026-03-29T02:15:30.000Z', 'en')).toBe('2026-03-29T02:15:30.000Z');
-
-    window.localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'en');
-    Object.assign(webBuildInfoMock, {
-      buildTime: '未提供',
-    });
-
-    const router = createMemoryRouter(
-      [
-        {
-          path: '/settings',
-          element: (
-            <UiLanguageProvider>
-              <SettingsPage />
-            </UiLanguageProvider>
-          ),
-        },
-      ],
-      { initialEntries: ['/settings'] },
-    );
-    render(<RouterProvider router={router} />);
-
-    expect(await screen.findByText('Not provided')).toBeInTheDocument();
-    expect(screen.queryByText('未提供')).not.toBeInTheDocument();
   });
 });

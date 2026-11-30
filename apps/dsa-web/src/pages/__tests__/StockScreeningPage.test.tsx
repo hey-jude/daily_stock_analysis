@@ -178,6 +178,8 @@ describe('StockScreeningPage', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Stock Screening');
     expect(screen.getByRole('button', { name: 'Run screening' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Switch UI language' }));
+    expect(screen.getByRole('button', { name: 'Enable screening' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Switch UI language' }));
     expect(screen.getByRole('button', { name: '开启选股' })).toBeEnabled();
     expect(getScreeningStatus).toHaveBeenCalledTimes(1);
     localStorage.removeItem('dsa.uiLanguage');

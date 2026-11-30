@@ -47,6 +47,9 @@ test('switches language during a screening run and on its completed results', as
   await runButton.click();
   await expect(page.getByText('Loading the market snapshot · 25%')).toBeVisible();
   await page.getByRole('button', { name: 'Switch UI language' }).click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ko');
+  await expect(page.getByText('Loading the market snapshot · 25%')).toBeVisible();
+  await page.getByRole('button', { name: 'Switch UI language' }).click();
   await expect(page.getByText('正在读取全市场快照 · 25%')).toBeVisible();
   expect(polls).toBe(1);
   finishRun = true;

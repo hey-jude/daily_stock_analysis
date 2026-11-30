@@ -7,6 +7,7 @@ import type { TaskInfo } from '../../types/analysis';
 import { getRequestedPhaseLabel } from '../../utils/marketPhase';
 import { localizeMarketReviewStageMessage } from '../../utils/marketReviewStageMessage';
 import { useUiLanguage } from '../../contexts/UiLanguageContext';
+import { localizeTaskCopy } from '../../utils/uiLanguage';
 
 /**
  * 任务项组件属性
@@ -20,7 +21,8 @@ interface TaskItemProps {
  * 单个任务项
  */
 const TaskItem: React.FC<TaskItemProps> = ({ task, onOpenRunFlow }) => {
-  const { language, t } = useUiLanguage();
+  const { language, uiLanguage, t } = useUiLanguage();
+  const taskName = localizeTaskCopy(task.stockName || task.stockCode, uiLanguage);
   const isPending = task.status === 'pending';
   const isProcessing = task.status === 'processing';
   const isCancelRequested = task.status === 'cancel_requested';

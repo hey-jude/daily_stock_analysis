@@ -1,4 +1,5 @@
 export type UiLanguage = 'zh' | 'en';
+export type UiLanguagePreference = UiLanguage | 'ko';
 
 const zh = {
   'common.cancel': '取消',

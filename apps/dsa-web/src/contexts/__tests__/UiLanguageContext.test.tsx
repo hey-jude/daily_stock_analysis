@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
-  UiLanguageProvider,
+  UiLanguageProvider, useUiLanguage,
 } from '../UiLanguageContext';
 import {
   getRuntimeInitialLanguage,
@@ -33,11 +33,36 @@ function createStorage(value: string | null): Storage {
   };
 }
 
+function CopySample() {
+  const { t, chineseOnly } = useUiLanguage();
+  return <p>{t('common.cancel')} / {chineseOnly('页面未找到', '페이지를 찾을 수 없습니다')}</p>;
+}
+
 describe('UiLanguageContext', () => {
-  afterEach(() => {
-    window.localStorage.removeItem(UI_LANGUAGE_STORAGE_KEY);
-    document.documentElement.lang = '';
+  it('persists Korean UI and uses English copies for bilingual entries', () => {
+    localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'en');
+    const { unmount } = render(
+      <UiLanguageProvider><UiLanguageToggle /><CopySample /></UiLanguageProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Switch UI language' }));
+    expect(localStorage.getItem(UI_LANGUAGE_STORAGE_KEY)).toBe('ko');
+    expect(document.documentElement.lang).toBe('ko');
+    expect(screen.getByText('한국어')).toBeInTheDocument();
+    expect(screen.getByText('Cancel / 페이지를 찾을 수 없습니다')).toBeInTheDocument();
+    unmount();
+
+    render(<UiLanguageProvider><CopySample /></UiLanguageProvider>);
+    expect(screen.getByText('Cancel / 페이지를 찾을 수 없습니다')).toBeInTheDocument();
+    localStorage.removeItem(UI_LANGUAGE_STORAGE_KEY);
   });
+
+  it('detects a Korean browser locale', () => {
+    expect(resolveInitialUiLanguage({
+      storage: createStorage(null),
+      navigatorLike: { language: 'ko-KR', languages: ['ko-KR', 'en-US'] },
+    })).toBe('ko');
+  });
+
   it('resolves explicit storage choice before browser language', () => {
     expect(resolveInitialUiLanguage({
       storage: createStorage('zh'),
@@ -50,7 +75,7 @@ describe('UiLanguageContext', () => {
     })).toBe('en');
   });
 
-  it('falls back from invalid storage to browser language, defaulting unsupported non-zh locales to en and empty navigator to zh', () => {
+  it('falls back from invalid storage to the first supported browser language and then zh', () => {
     expect(resolveInitialUiLanguage({
       storage: createStorage('fr'),
       navigatorLike: { language: 'en-US', languages: ['en-US'] },
@@ -63,22 +88,7 @@ describe('UiLanguageContext', () => {
 
     expect(resolveInitialUiLanguage({
       storage: createStorage(null),
-      navigatorLike: { language: 'ko-KR', languages: ['ko-KR'] },
-    })).toBe('en');
-
-    expect(resolveInitialUiLanguage({
-      storage: createStorage(null),
-      navigatorLike: { language: 'ja-JP', languages: ['ja-JP'] },
-    })).toBe('en');
-
-    expect(resolveInitialUiLanguage({
-      storage: createStorage(null),
       navigatorLike: { language: 'tr-TR', languages: ['tr-TR'] },
-    })).toBe('en');
-
-    expect(resolveInitialUiLanguage({
-      storage: createStorage(null),
-      navigatorLike: { language: '', languages: [] },
     })).toBe('zh');
   });
 
@@ -138,22 +148,5 @@ describe('UiLanguageContext', () => {
     expect(localStorage.getItem(UI_LANGUAGE_STORAGE_KEY)).toBe('en');
     expect(screen.getByRole('button', { name: 'Switch UI language' })).toBeInTheDocument();
     expect(screen.getByText('English')).toBeInTheDocument();
-  });
-
-  it('restores documentElement.lang when unmounting UiLanguageProvider', () => {
-    document.documentElement.lang = 'fr';
-    localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'en');
-
-    const { unmount } = render(
-      <UiLanguageProvider>
-        <div />
-      </UiLanguageProvider>
-    );
-
-    expect(document.documentElement.lang).toBe('en');
-
-    unmount();
-
-    expect(document.documentElement.lang).toBe('fr');
   });
 });

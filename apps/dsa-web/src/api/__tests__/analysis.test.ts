@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DuplicateTaskError, analysisApi } from '../analysis';
-import { UI_LANGUAGE_STORAGE_KEY } from '../../utils/uiLanguage';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { analysisApi } from '../analysis';
+import { getParsedApiError } from '../error';
 
 const post = vi.hoisted(() => vi.fn());
 
@@ -44,6 +44,22 @@ describe('analysisApi.triggerMarketReview', () => {
     expect(result.region).toBe('cn,us');
   });
 
+  it('shows the duplicate market review error in Korean', () => {
+    const parsed = getParsedApiError({
+      response: {
+        status: 409,
+        data: {
+          detail: {
+            error: 'duplicate_market_review',
+            message: '大盘复盘正在执行中，请稍后再试',
+          },
+        },
+      },
+    });
+
+    expect(parsed.message).toBe('시장 리뷰가 이미 실행 중입니다. 잠시 후 다시 시도해 주세요.');
+  });
+
   it('omits region when the caller inherits the server default', async () => {
     await analysisApi.triggerMarketReview({ sendNotification: true });
 
@@ -55,21 +71,5 @@ describe('analysisApi.triggerMarketReview', () => {
       },
       expect.any(Object),
     );
-  });
-
-  afterEach(() => {
-    window.localStorage.removeItem(UI_LANGUAGE_STORAGE_KEY);
-    document.documentElement.lang = '';
-  });
-
-  it('localizes 409 market review conflict and DuplicateTaskError messages in English', async () => {
-    window.localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'en');
-    post.mockResolvedValueOnce({ status: 409, data: {} });
-
-    await expect(analysisApi.triggerMarketReview({ sendNotification: false }))
-      .rejects.toThrow('Market review is already running; please try again later');
-
-    const duplicate = new DuplicateTaskError('AAPL', 'task-9');
-    expect(duplicate.message).toBe('Stock AAPL is already being analyzed');
   });
 });

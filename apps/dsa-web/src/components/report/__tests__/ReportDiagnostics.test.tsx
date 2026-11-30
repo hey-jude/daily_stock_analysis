@@ -99,6 +99,30 @@ describe('ReportDiagnostics', () => {
     });
   });
 
+  it('translates Korean report diagnostic labels, reasons and component messages', () => {
+    const summary: RunDiagnosticSummary = {
+      ...diagnosticSummary,
+      components: {
+        ...diagnosticSummary.components,
+        history: {
+          key: 'history',
+          label: '历史保存',
+          status: 'unknown',
+          message: '历史保存未记录诊断信息',
+        },
+      },
+    };
+    render(<ReportDiagnostics summary={summary} language="ko" />);
+
+    expect(screen.getByText('이력 저장')).toBeInTheDocument();
+    expect(screen.getByText('이력 저장 진단 기록 없음')).toBeInTheDocument();
+
+    expect(screen.getByText('실행 상태')).toBeInTheDocument();
+    expect(screen.getByText('실시간 시세')).toBeInTheDocument();
+    expect(screen.getAllByText('실시간 시세 baostock 성공, 앞선 데이터 소스가 실패했지만 계속 진행했습니다')).toHaveLength(2);
+    expect(screen.getByText('알림이 설정되지 않았거나 이번 실행에서 건너뛰었습니다')).toBeInTheDocument();
+  });
+
   it('uses the provided summary without fetching history diagnostics', () => {
     render(<ReportDiagnostics summary={diagnosticSummary} language="en" />);
 

@@ -266,7 +266,7 @@ describe('BacktestPage', () => {
       completed: 0,
       insufficient: 0,
       errors: 0,
-      message: '未找到符合条件的历史分析记录',
+      message: '조건에 맞는 분석 이력을 찾지 못했습니다',
       diagnostics: { emptyReason: 'no_matching_analysis' },
     });
     render(<BacktestPage />);
@@ -313,7 +313,7 @@ describe('BacktestPage', () => {
 
     expect(await screen.findByText('已处理:')).toBeInTheDocument();
     expect(screen.getByText('已保存:')).toBeInTheDocument();
-    expect(screen.getByText('未找到符合条件的历史分析记录')).toBeInTheDocument();
+    expect(screen.getByText('조건에 맞는 분석 이력을 찾지 못했습니다')).toBeInTheDocument();
   });
 
   it('uses backend-applied eval window when run input is empty', async () => {
@@ -324,7 +324,7 @@ describe('BacktestPage', () => {
       insufficient: 0,
       errors: 0,
       appliedEvalWindowDays: 10,
-      message: '未找到符合条件的历史分析记录',
+      message: '조건에 맞는 분석 이력을 찾지 못했습니다',
       diagnostics: { emptyReason: 'no_matching_analysis' },
     });
     render(<BacktestPage />);
@@ -376,7 +376,7 @@ describe('BacktestPage', () => {
       });
     });
 
-    expect(await screen.findByText('未找到符合条件的历史分析记录')).toBeInTheDocument();
+    expect(await screen.findByText('조건에 맞는 분석 이력을 찾지 못했습니다')).toBeInTheDocument();
   });
 
   afterEach(() => {

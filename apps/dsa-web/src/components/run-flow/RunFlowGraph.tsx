@@ -11,6 +11,7 @@ import {
   getNodeDisplayOrder,
   getRunFlowEdgeKindLabel,
   getRunFlowStatusLabel,
+  localizeRunFlowCopy,
   RUN_FLOW_STATUS_STYLE,
 } from './utils';
 
@@ -148,26 +149,11 @@ const getLaneRowHeight = (laneId: string): number => (
 
 const isExpandableNode = (node: RunFlowNode): boolean => node.metadata?.topologyGroup === 'provider_attempts';
 
-const EN_EDGE_LABEL_OVERRIDES: Record<string, string> = {
-  '降级': 'Fallback',
-  '重试': 'Retry',
-  '生成': 'Generate',
-  '保存': 'Save',
-  '通知': 'Notify',
-};
-
-const getEdgeLabel = (
-  label: string | null | undefined,
-  t: RunFlowT,
-  language: 'zh' | 'en',
-): string | null => {
+const getEdgeLabel = (label: string | null | undefined, t: RunFlowT, uiLanguage: Parameters<typeof localizeRunFlowCopy>[1]): string | null => {
   if (!label) return null;
   if (label === '调用') return t('runFlow.edgeLabel.invoke');
   if (label === '详情') return t('runFlow.edgeLabel.details');
-  if (language === 'en' && Object.hasOwn(EN_EDGE_LABEL_OVERRIDES, label)) {
-    return EN_EDGE_LABEL_OVERRIDES[label];
-  }
-  return label;
+  return localizeRunFlowCopy(label, uiLanguage);
 };
 
 const metadataString = (node: RunFlowNode, key: string): string | null => {
@@ -336,7 +322,7 @@ export const RunFlowGraph: React.FC<RunFlowGraphProps> = ({
   onToggleExpanded,
 }) => {
   const arrowId = useId().replace(/:/g, '-');
-  const { language, t } = useUiLanguage();
+  const { language, uiLanguage, t } = useUiLanguage();
   const laneList = useMemo(() => {
     const sortedLanes = [...lanes].sort((left, right) => left.order - right.order);
     const knownLaneIds = new Set(sortedLanes.map((lane) => lane.id));
@@ -624,12 +610,12 @@ export const RunFlowGraph: React.FC<RunFlowGraphProps> = ({
     displayLabel: string | null;
     showLabel: boolean;
   }>>((items, item) => {
-    const displayLabel = getEdgeLabel(item.edge.label, t, language);
+    const displayLabel = getEdgeLabel(item.edge.label, t, uiLanguage);
     const labelKey = `${item.edge.to}:${displayLabel || ''}`;
     const duplicateLabel = items.some((existing) => (
       existing.relatedToSelected
-      && getEdgeLabel(existing.edge.label, t, language)
-      && `${existing.edge.to}:${getEdgeLabel(existing.edge.label, t, language)}` === labelKey
+      && getEdgeLabel(existing.edge.label, t, uiLanguage)
+      && `${existing.edge.to}:${getEdgeLabel(existing.edge.label, t, uiLanguage)}` === labelKey
     ));
     items.push({
       ...item,
@@ -753,12 +739,13 @@ export const RunFlowGraph: React.FC<RunFlowGraphProps> = ({
               className="absolute top-0 z-20 rounded-lg border border-subtle bg-base/75 px-3 py-2 text-xs font-medium text-secondary-text backdrop-blur-sm"
               style={{ left, width: metrics.nodeWidth }}
             >
-              {lane.label}
+              {localizeRunFlowCopy(lane.label, uiLanguage)}
             </div>
             );
           })}
 
           {Array.from(layout.positioned.values()).map((node) => {
+            const displayLabel = localizeRunFlowCopy(node.label, uiLanguage);
             const style = RUN_FLOW_STATUS_STYLE[node.status] || RUN_FLOW_STATUS_STYLE.unknown;
             const selected = selectedNodeId === node.id;
             const statusLabel = getRunFlowStatusLabel(node.status, t);
@@ -785,7 +772,7 @@ export const RunFlowGraph: React.FC<RunFlowGraphProps> = ({
                   data-testid={`run-flow-node-${node.id}`}
                   onClick={() => onSelectNode?.(node)}
                   aria-pressed={selected}
-                  aria-label={t('runFlow.graph.nodeAria', { label: node.label, status: statusLabel })}
+                  aria-label={t('runFlow.graph.nodeAria', { label: displayLabel, status: statusLabel })}
                   data-layout-lane={node.laneIndex}
                   data-layout-row={node.row}
                   className={`box-border flex max-w-full min-w-0 flex-col items-start overflow-hidden rounded-lg border-2 text-left backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-primary/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-cyan/15 ${nodeDensityClass} ${nodeStateClass} ${
@@ -795,7 +782,7 @@ export const RunFlowGraph: React.FC<RunFlowGraphProps> = ({
                 >
                   <span className="flex w-full min-w-0 items-start justify-between gap-2">
                     <span className="min-w-0 max-w-full overflow-hidden">
-                      <span className="block max-w-full truncate text-sm font-semibold text-foreground">{node.label}</span>
+                      <span className="block max-w-full truncate text-sm font-semibold text-foreground">{displayLabel}</span>
                       {node.provider ? (
                         <span className="mt-0.5 block max-w-full truncate text-xs text-muted-text">{node.provider}</span>
                       ) : null}
@@ -820,7 +807,7 @@ export const RunFlowGraph: React.FC<RunFlowGraphProps> = ({
                   <button
                     type="button"
                     data-testid={`run-flow-node-${node.id}-toggle`}
-                    aria-label={expanded ? t('runFlow.graph.collapseNode', { label: node.label }) : t('runFlow.graph.expandNode', { label: node.label })}
+                    aria-label={expanded ? t('runFlow.graph.collapseNode', { label: displayLabel }) : t('runFlow.graph.expandNode', { label: displayLabel })}
                     aria-expanded={expanded}
                     onClick={(event) => {
                       event.stopPropagation();

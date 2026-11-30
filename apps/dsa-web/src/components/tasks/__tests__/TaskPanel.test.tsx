@@ -21,6 +21,41 @@ describe('TaskPanel', () => {
     window.localStorage.removeItem(UI_LANGUAGE_STORAGE_KEY);
     document.documentElement.lang = '';
   });
+  it('localizes market review names and progress messages from the API in Korean UI', () => {
+    const previous = localStorage.getItem(UI_LANGUAGE_STORAGE_KEY);
+    localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'ko');
+    render(
+      <UiLanguageProvider>
+        <TaskPanel tasks={[{ ...baseTask, stockCode: 'MARKET', stockName: '大盘复盘', message: '任务执行中' }]} />
+      </UiLanguageProvider>,
+    );
+    if (previous === null) localStorage.removeItem(UI_LANGUAGE_STORAGE_KEY);
+    else localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, previous);
+
+    expect(screen.getByText('시장 리뷰')).toBeInTheDocument();
+    expect(screen.getByText('작업 실행 중')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['005930.KS：行情数据准备完成', '005930.KS: 시세 데이터 준비 완료'],
+    ['AAPL：LLM 请求前等待 1.5 秒', 'AAPL: LLM 요청 전 1.5초 대기 중'],
+    ['Apple：报告字段不完整，正在补全重试（1/2）', 'Apple: 보고서 항목이 누락되어 보완을 재시도하는 중 (1/2)'],
+    ['分析失败: Provider: timeout', '분석 실패: Provider: timeout'],
+    ['任务执行完成', '작업 완료'],
+    ['삼성전자：正在检索新闻与舆情', '삼성전자: 뉴스와 시장 여론 검색 중'],
+    ['삼성전자：LLM 已接收请求，等待响应', '삼성전자: LLM 요청 접수 완료. 응답 대기 중'],
+    ['LLM 正在生成分析结果', 'LLM이 분석 결과를 생성하는 중'],
+    ['삼성전자：LLM 正在生成分析结果（已接收 120 字符）', '삼성전자: LLM이 분석 결과를 생성하는 중 (120자 수신)'],
+  ])('localizes Korean task progress for %s', (message, translated) => {
+    const previous = localStorage.getItem(UI_LANGUAGE_STORAGE_KEY);
+    localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'ko');
+    render(<UiLanguageProvider><TaskPanel tasks={[{ ...baseTask, message }]} /></UiLanguageProvider>);
+    if (previous === null) localStorage.removeItem(UI_LANGUAGE_STORAGE_KEY);
+    else localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, previous);
+
+    expect(screen.getByText(translated)).toBeInTheDocument();
+  });
+
   it('renders requested analysis phase badges for active tasks', () => {
     render(
       <TaskPanel

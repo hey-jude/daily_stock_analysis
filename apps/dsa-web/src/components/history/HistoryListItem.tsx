@@ -7,6 +7,7 @@ import { formatDateTime } from '../../utils/format';
 import { getMarketPhaseSummaryLabel } from '../../utils/marketPhase';
 import { truncateStockName } from '../../utils/stockName';
 import { useUiLanguage } from '../../contexts/UiLanguageContext';
+import { localizeTaskCopy } from '../../utils/uiLanguage';
 
 interface HistoryListItemProps {
   item: HistoryItem;
@@ -25,9 +26,11 @@ export const HistoryListItem: React.FC<HistoryListItemProps> = ({
   onToggleChecked,
   onClick,
 }) => {
-  const { language, t } = useUiLanguage();
+  const { language, uiLanguage, t } = useUiLanguage();
   const sentimentColor = item.sentimentScore !== undefined ? getSentimentColor(item.sentimentScore) : null;
-  const stockName = item.stockName || item.stockCode;
+  const stockName = item.stockCode === 'MARKET'
+    ? localizeTaskCopy(item.stockName || item.stockCode, uiLanguage)
+    : item.stockName || item.stockCode;
   const actionLabels = buildDecisionActionLabelMap(t);
   const operationLabel = getDecisionActionLabel(
     item.action,

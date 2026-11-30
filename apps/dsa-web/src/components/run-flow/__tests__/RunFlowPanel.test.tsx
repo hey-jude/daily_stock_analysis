@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { UiLanguageProvider } from '../../../contexts/UiLanguageContext';
+import { UI_LANGUAGE_STORAGE_KEY } from '../../../utils/uiLanguage';
 import { analysisApi } from '../../../api/analysis';
 import { historyApi } from '../../../api/history';
 import type { RunFlowSnapshot } from '../../../types/runFlow';
@@ -247,6 +249,27 @@ describe('RunFlowPanel', () => {
 
     expect(screen.getByTestId('run-flow-panel-loading')).toBeInTheDocument();
     expect(screen.getByText('正在加载运行流')).toBeInTheDocument();
+  });
+
+  it('localizes server-provided flow labels and messages in the Korean UI', async () => {
+    vi.mocked(analysisApi.getTaskFlow).mockResolvedValue(snapshot);
+    window.localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'ko');
+    try {
+      render(
+        <UiLanguageProvider>
+          <RunFlowPanel source={{ type: 'task', taskId: 'task-1' }} />
+        </UiLanguageProvider>,
+      );
+
+      expect(await screen.findByText('데이터 소스')).toBeInTheDocument();
+      expect(screen.getAllByText('뉴스 및 시장 여론').length).toBeGreaterThan(0);
+      expect(screen.getByText('뉴스 데이터 소스 전환')).toBeInTheDocument();
+      expect(screen.getByText('재시도 후 데이터 소스 전환')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /사용자 요청.*Success/i }));
+      expect(screen.getByText('작업 요청을 생성했습니다')).toBeInTheDocument();
+    } finally {
+      window.localStorage.removeItem(UI_LANGUAGE_STORAGE_KEY);
+    }
   });
 
   it('renders an error state and reload action when the request fails', async () => {

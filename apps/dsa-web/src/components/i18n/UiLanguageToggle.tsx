@@ -24,17 +24,17 @@ export const UiLanguageToggle: React.FC<UiLanguageToggleProps> = ({
   iconClassName,
   labelClassName,
 }) => {
-  const { language, setLanguage, t } = useUiLanguage();
-  const nextLanguage = language === 'zh' ? 'en' : 'zh';
+  const { uiLanguage, setLanguage, t } = useUiLanguage();
+  const nextLanguage = { zh: 'en', en: 'ko', ko: 'zh' } as const;
   const isNavVariant = variant === 'nav';
   const isRailVariant = variant === 'rail';
-  const label = language === 'zh' ? t('language.uiLanguage') : t('language.current');
+  const label = uiLanguage === 'ko' ? '한국어' : uiLanguage === 'zh' ? t('language.uiLanguage') : t('language.current');
 
   return (
     <div className={cn('relative', isRailVariant ? 'w-full' : '', wrapperClassName)}>
       <button
         type="button"
-        onClick={() => setLanguage(nextLanguage)}
+        onClick={() => setLanguage(nextLanguage[uiLanguage])}
         className={cn(
           triggerClassName
             ? triggerClassName
@@ -51,7 +51,7 @@ export const UiLanguageToggle: React.FC<UiLanguageToggleProps> = ({
       >
         <Languages className={iconClassName ?? cn('shrink-0', isRailVariant ? 'h-[18px] w-[18px]' : isNavVariant ? 'h-5 w-5' : 'h-4 w-4')} />
         {isRailVariant ? (
-          <span className={labelClassName}>{language === 'zh' ? t('language.short.zh') : t('language.short.en')}</span>
+          <span className={labelClassName}>{uiLanguage === 'ko' ? 'KO' : uiLanguage === 'zh' ? t('language.short.zh') : t('language.short.en')}</span>
         ) : isNavVariant ? (
           collapsed ? null : <span className="truncate text-[1.02rem] font-medium">{label}</span>
         ) : (

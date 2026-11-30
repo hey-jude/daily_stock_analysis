@@ -73,14 +73,21 @@ def test_chat_language_section_supports_korean() -> None:
     section = _build_language_section("ko", chat_mode=True)
 
     assert "한국어로 답변하세요" in section
-    assert "공두는 역배열(하락 배열)" in section
-    assert "乖离率는 이격도" in section
+    assert "중국어 표현이나 중국식 음역은 사용하지 마세요" in section
+    assert not any("\u3400" <= char <= "\u9fff" for char in section)
     assert "所有面向用户" not in section
 
 
 def test_prepare_chat_localizes_default_policy_and_prior_context_for_korean() -> None:
     from src.agent.executor import prepare_agent_chat
-    from src.agent.skills.defaults import CORE_TRADING_SKILL_POLICY_KO
+    from src.agent.skills.defaults import (
+        CORE_TRADING_SKILL_POLICY_KO,
+        CORE_TRADING_SKILL_POLICY_ZH,
+        localize_default_trading_skill_policy,
+    )
+
+    custom_policy = "## 默认技能基线\n사용자 지정 내용"
+    assert localize_default_trading_skill_policy(custom_policy, "ko") == custom_policy
 
     with patch("src.agent.executor.build_visible_chat_history", return_value=[]):
         prepared = prepare_agent_chat(
@@ -98,7 +105,7 @@ def test_prepare_chat_localizes_default_policy_and_prior_context_for_korean() ->
         config=SimpleNamespace(agent_context_compression_enabled=False),
         context_llm_adapter=object(),
         skill_instructions="",
-        default_skill_policy="## 默认技能基线\n默认",
+        default_skill_policy=CORE_TRADING_SKILL_POLICY_ZH,
         use_legacy_default_prompt=False,
         include_provider_trace=False,
             db_manager=None,

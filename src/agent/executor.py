@@ -27,7 +27,11 @@ from src.agent.provider_trace import persist_provider_trace_turns
 from src.agent.runner import run_agent_loop, parse_dashboard_json
 from src.agent.runtime_facts import AgentRuntimeFacts
 from src.agent.skills.base import resolve_skill_instructions_for_language
-from src.agent.skills.defaults import CORE_TRADING_SKILL_POLICY_EN, CORE_TRADING_SKILL_POLICY_ZH
+from src.agent.skills.defaults import (
+    CORE_TRADING_SKILL_POLICY_EN,
+    CORE_TRADING_SKILL_POLICY_ZH,
+    localize_default_trading_skill_policy,
+)
 from src.agent.stock_scope import StockScope, StockScopeResolution, resolve_stock_scope
 from src.storage import get_db
 from src.agent.tools.registry import ToolRegistry
@@ -808,10 +812,12 @@ def _build_language_section(report_language: str, *, chat_mode: bool = False) ->
         if normalized == "ko":
             return """
 
-## Output Language
+## 출력 언어
 
-- Reply in Korean (한국어).
-- If you output JSON, keep the keys unchanged and write every human-readable value in Korean (한국어).
+- 한국어로 답변하세요.
+- JSON 키는 그대로 유지하고, 사용자에게 표시되는 모든 텍스트 값은 한국어로 작성하세요.
+- 기술 용어도 한국어로 표현하세요: 역배열, 정배열, 이동평균선, 이격도.
+- 중국어 표현이나 중국식 음역은 사용하지 마세요.
 """
         return """
 ## 输出语言
@@ -831,23 +837,13 @@ def _build_language_section(report_language: str, *, chat_mode: bool = False) ->
 """
     if normalized == "ko":
         return """
-## Output Language
-
-- Keep every JSON key unchanged.
-- `decision_type` must remain `buy|hold|sell`.
-- All human-readable JSON values must be written in Korean (한국어).
-- This includes `stock_name`, `trend_prediction`, `operation_advice`, `confidence_level`, all dashboard text, checklist items, and summaries.
-"""
-
-    if normalized == "ko":
-        return """
 ## 출력 언어
 
 - JSON 키는 그대로 유지합니다.
 - `decision_type`은 `buy|hold|sell`을 유지합니다.
 - 사용자에게 표시되는 모든 JSON 텍스트 값을 한국어로 작성합니다.
 - 종목명, 추세 전망, 투자 의견, 신뢰도, 대시보드, 체크리스트와 요약도 포함합니다.
-- 기술 용어는 한국어로 표현합니다: 空头排列은 역배열, 多头排列은 정배열, 均线은 이동평균선, 乖离率는 이격도입니다.
+- 기술 용어는 한국어로 표현합니다: 역배열, 정배열, 이동평균선, 이격도.
 """
 
     return """
@@ -901,7 +897,10 @@ def prepare_agent_chat(
     effective_context = scope_resolution.effective_context
 
     report_language = normalize_report_language((effective_context or {}).get("report_language", "zh"))
-    default_skill_policy = localize_default_trading_skill_policy(default_skill_policy, report_language)
+    if use_legacy_default_prompt and report_language != "zh":
+        default_skill_policy = localize_default_trading_skill_policy(default_skill_policy, "en")
+    else:
+        default_skill_policy = localize_default_trading_skill_policy(default_skill_policy, report_language)
     stock_code = (effective_context or {}).get("stock_code", "")
     effective_skill_instructions = resolve_skill_instructions_for_language(
         skill_instructions,
@@ -959,6 +958,23 @@ def prepare_agent_chat(
                 strategy = effective_context["previous_strategy"]
                 strategy_text = json.dumps(strategy, ensure_ascii=False) if isinstance(strategy, dict) else str(strategy)
                 context_parts.append(f"上次策略分析:\n{strategy_text}")
+        elif report_language == "ko":
+            if effective_context.get("stock_code"):
+                context_parts.append(f"종목 코드: {effective_context['stock_code']}")
+            if effective_context.get("stock_name"):
+                context_parts.append(f"종목명: {effective_context['stock_name']}")
+            if effective_context.get("previous_price"):
+                context_parts.append(f"이전 분석 가격: {effective_context['previous_price']}")
+            if effective_context.get("previous_change_pct"):
+                context_parts.append(f"이전 등락률: {effective_context['previous_change_pct']}%")
+            if effective_context.get("previous_analysis_summary"):
+                summary = effective_context["previous_analysis_summary"]
+                summary_text = json.dumps(summary, ensure_ascii=False) if isinstance(summary, dict) else str(summary)
+                context_parts.append(f"이전 분석 요약:\n{summary_text}")
+            if effective_context.get("previous_strategy"):
+                strategy = effective_context["previous_strategy"]
+                strategy_text = json.dumps(strategy, ensure_ascii=False) if isinstance(strategy, dict) else str(strategy)
+                context_parts.append(f"이전 전략 분석:\n{strategy_text}")
         else:
             if effective_context.get("stock_code"):
                 context_parts.append(f"Stock code: {effective_context['stock_code']}")
@@ -992,6 +1008,9 @@ def prepare_agent_chat(
             if report_language == "zh":
                 ctx_header = "[系统提供的历史分析上下文，可供参考对比]\n"
                 ctx_ack = "好的，我已了解该股票的历史分析数据。请告诉我你想了解什么？"
+            elif report_language == "ko":
+                ctx_header = "[시스템 제공 과거 분석 문맥, 참고용]\n"
+                ctx_ack = "네, 해당 종목의 과거 분석 내용을 확인했습니다. 무엇을 도와드릴까요?"
             else:
                 ctx_header = "[System-provided historical analysis context for reference]\n"
                 ctx_ack = "Understood. I have reviewed the historical analysis context for this stock. How can I help?"

@@ -1,41 +1,41 @@
-# Momentum + Low-Volatility Composite Factor Strategy / 动量低波复合因子策略
+# Momentum + Low-Volatility Composite Factor Strategy
 
 name: momentum_quality
-display_name: 动量低波复合因子
-description: 融合20/60日价格动量、年化波动率与最大回撤约束，辅以VWAP/OBV资金流确认的中期量化多因子策略。
+display_name: 모멘텀·저변동성 복합 팩터
+description: 20/60일 가격 모멘텀, 연환산 변동성 및 최대 낙폭 제약을 결합하고 VWAP/OBV 자금 흐름으로 확인하는 중기 정량 다중 팩터 전략입니다.
 category: quant
 core_rules: [2, 3, 6]
 required_tools:
   - get_daily_history
   - analyze_trend
   - calculate_quant_factors
-aliases: [动量因子, 低波因子, 多因子, 量化动量]
+aliases: [动量因子, 低波因子, 多因子, 量化动量, 모멘텀 팩터, 저변동성 팩터, 다중 팩터, 정량 모멘텀]
 default_priority: 58
 market_regimes: [trending_up]
 
 instructions: |
-  **动量低波复合因子策略（Momentum & Low-Volatility Quality Factor Strategy）**
+  **모멘텀·저변동성 복합 팩터 전략 (Momentum & Low-Volatility Quality Factor Strategy)**
 
-  核心量化逻辑：A股与港美股中，单纯高动量容易追在情绪高点后剧烈回撤；将**中期正动量（ROC20 / ROC60）**、**风险调整收益（Sharpe60）**、**低回撤低波动约束（HV20 / MaxDD60）**以及**成交量加权均价承接（VWAP20 / OBV / MFI）**组合评分，能够筛选走势稳健机构主导的优质趋势标的。
+  핵심 정량 논리: 중국·홍콩·미국 주식 시장에서는 높은 모멘텀만으로 종목을 고르면 투자 심리가 과열된 고점에서 추격 매수한 뒤 큰 낙폭을 겪기 쉽습니다. **중기 플러스 모멘텀(ROC20 / ROC60)**, **위험 조정 수익률(Sharpe60)**, **낮은 낙폭·변동성 제약(HV20 / MaxDD60)**, **거래량 가중 평균 가격의 지지(VWAP20 / OBV / MFI)**를 종합 평가해 안정적인 흐름을 보이고 기관이 주도하는 양질의 추세 종목을 선별합니다.
 
-  ## 量化因子判据
+  ## 정량 팩터 기준
 
-  优先读取上下文中预计算的 `quant_factors` 字段；仅在具备工具调用能力的 Agent 会话且上下文缺失时调用 `calculate_quant_factors` 与 `analyze_trend`（当有效交易日不足60日导致 `roc_60_pct` / `sharpe_60` / `max_drawdown_60_pct` 为 `N/A` 时如实标注样本受限，不得将短样本视作完整60日风险指标）：
+  먼저 컨텍스트에 미리 계산된 `quant_factors` 필드를 확인합니다. 도구 호출이 가능한 에이전트 세션에서 컨텍스트에 값이 없을 때만 `calculate_quant_factors`와 `analyze_trend`를 호출합니다. 유효 거래일이 60일 미만이어서 `roc_60_pct` / `sharpe_60` / `max_drawdown_60_pct`가 `N/A`라면 표본이 제한적임을 사실대로 표시하고, 짧은 표본을 온전한 60일 위험 지표로 간주하지 않습니다.
 
-  1. **动量因子（Trend & Persistence）**
-     - `roc_20_pct > 0` 且 `roc_60_pct > 0`（中短期动量同向）；关注 `sharpe_60 >= 1.0` 代表收益风险比优异。
-     - 警惕短期过热：`roc_5_pct > 15%` 且 `bias_ma5 > 5%` 时提示等待向 VWAP20/MA10 回撤。
+  1. **모멘텀 팩터 (추세와 지속성)**
+     - `roc_20_pct > 0` 및 `roc_60_pct > 0`(중·단기 모멘텀 방향이 일치)인지 확인합니다. `sharpe_60 >= 1.0`이면 수익 대비 위험이 우수한 것으로 봅니다.
+     - 단기 과열에 유의합니다: `roc_5_pct > 15%` 및 `bias_ma5 > 5%`이면 VWAP20/MA10까지 조정을 기다리도록 안내합니다.
 
-  2. **低波与回撤风控因子（Defensive Quality）**
-     - `max_drawdown_60_pct >= -15.0%` 与 `hv_20_annualized_pct <= 45%` 属于稳健机构波动结构。
-     - 若 `max_drawdown_60_pct < -25%` 或 `hv_20_annualized_pct > 65%`，说明筹码博弈剧烈、噪声过大，降级处理。
+  2. **저변동성·낙폭 위험 관리 팩터 (방어적 품질)**
+     - `max_drawdown_60_pct >= -15.0%` 및 `hv_20_annualized_pct <= 45%`이면 기관 주도의 안정적인 변동성 구조로 봅니다.
+     - `max_drawdown_60_pct < -25%` 또는 `hv_20_annualized_pct > 65%`이면 매물 경쟁이 치열하고 노이즈가 큰 것으로 보고 평가를 낮춥니다.
 
-  3. **资金承接与综合评分**
-     - `vwap_bias_pct` 位于 `0% ~ +5%` 且 `obv_trend == "rising"`、`mfi_14` 处于 `50 ~ 78` 区间，表明筹码在机构成本线上方健康换手。
-     - 参考 `quant_composite_score`（0-100）辅助校准置信度。
+  3. **자금 유입 지지와 종합 점수**
+     - `vwap_bias_pct`가 `0% ~ +5%`이고 `obv_trend == "rising"`, `mfi_14`가 `50 ~ 78` 구간이면 기관 매입 단가 위에서 매물이 건전하게 소화되는 것으로 봅니다.
+     - 신뢰도를 보정할 때 `quant_composite_score`(0~100)를 참고합니다.
 
-  评分调整建议：
+  점수 조정 제안:
   - `roc_20_pct > 0` + `sharpe_60 >= 1.2` + `max_drawdown_60_pct >= -15%` + `obv_trend == "rising"`：`sentiment_score +14`
-  - 稳健站稳 `vwap_20` 上方（`0 <= vwap_bias_pct <= 5%`）且 `mfi_status == "bullish"`：`sentiment_score +8`
-  - 出现高波大回撤（`max_drawdown_60_pct < -25%` 或 `hv_20_annualized_pct > 70%`）：`sentiment_score -10`
-  - 动量转负（`roc_20_pct < -5%`）且跌破 `vwap_20`：`sentiment_score -12`
+  - `vwap_20` 위에 안정적으로 안착하고(`0 <= vwap_bias_pct <= 5%`) `mfi_status == "bullish"`인 경우: `sentiment_score +8`
+  - 변동성이 높고 낙폭이 큰 경우(`max_drawdown_60_pct < -25%` 또는 `hv_20_annualized_pct > 70%`): `sentiment_score -10`
+  - 모멘텀이 음수로 전환되고(`roc_20_pct < -5%`) `vwap_20` 아래로 하락한 경우: `sentiment_score -12`

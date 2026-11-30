@@ -1,39 +1,39 @@
-# Volatility Contraction Pattern (VCP) Breakout Strategy / VCP 波动收敛突破策略
+# Volatility Contraction Pattern (VCP) Breakout Strategy
 
 name: vcp_breakout
-display_name: VCP 波动收敛突破
-description: 基于Minervini波动收敛形态，筛选多头排列中振幅与成交量逐级收敛、紧贴阶段高点蓄势突破的强势股。
+display_name: VCP 변동성 수축 돌파
+description: 미너비니 변동성 수축 패턴을 기반으로, 정배열에서 진폭과 거래량이 단계적으로 수축하고 기간 고점 부근에서 돌파를 준비하는 강세 종목을 선별합니다.
 category: quant
 core_rules: [1, 2, 4, 7]
 required_tools:
   - get_daily_history
   - analyze_trend
   - calculate_quant_factors
-aliases: [VCP, 波动收敛, 密涅维尼, 紧缩突破]
+aliases: [VCP, 波动收敛, 密涅维尼, 紧缩突破, 변동성 수축, 미너비니, 타이트닝 돌파]
 default_priority: 59
 market_regimes: [trending_up, sideways]
 
 instructions: |
-  **VCP 波动收敛突破策略（Mark Minervini Volatility Contraction Pattern）**
+  **VCP 변동성 수축 돌파 전략 (Mark Minervini Volatility Contraction Pattern)**
 
-  核心量化逻辑：强势趋势股在中继阶段并非一路暴涨，而是通过 2~3 轮回撤幅度递减、末端极度缩量窄幅横盘完成浮筹清洗（`vcp_contraction_ratio < 0.70`），随后在接近 60 日高点位置放量突破触发枢轴点（Pivot Point）。
+  핵심 정량 논리: 강한 추세 종목은 조정 구간에서 계속 급등하기보다 2~3차례에 걸쳐 조정 폭을 줄이고, 마지막에는 거래량이 극도로 감소한 좁은 박스권 횡보로 단기 매물을 정리합니다(`vcp_contraction_ratio < 0.70`). 이후 60일 고점 부근에서 거래량을 동반해 피벗 포인트(Pivot Point)를 돌파합니다.
 
-  ## 量化因子判据
+  ## 정량 팩터 기준
 
-  优先读取上下文中预计算的 `quant_factors` 字段；仅在具备工具调用能力的 Agent 会话且上下文缺失时调用 `calculate_quant_factors` 与 `analyze_trend`（若历史不足60日导致 `roc_60_pct` / `dist_from_high_60_pct` 为 `N/A`，必须如实说明样本窗口限制，不得臆测）：
+  먼저 컨텍스트에 미리 계산된 `quant_factors` 필드를 확인합니다. 도구 호출이 가능한 에이전트 세션에서 컨텍스트에 값이 없을 때만 `calculate_quant_factors`와 `analyze_trend`를 호출합니다. 과거 데이터가 60일 미만이어서 `roc_60_pct` / `dist_from_high_60_pct`가 `N/A`라면 표본 구간의 한계를 반드시 사실대로 설명하고 추측하지 않습니다.
 
-  1. **趋势模板前置（Stage-2 确认）**
-     - 现价站上 MA20/MA60 且处于多头趋势（MA20 向上，`roc_60_pct > 0`）。
-     - 距离近60日高点不能过远：`dist_from_high_60_pct >= -12%`（紧贴高位右侧蓄势，排除深水反弹股）。
+  1. **추세 템플릿 선행 조건 (2단계 확인)**
+     - 현재가가 MA20/MA60 위에 있고 상승 추세여야 합니다(MA20 상승, `roc_60_pct > 0`).
+     - 최근 60일 고점에서 지나치게 멀리 떨어져 있으면 안 됩니다: `dist_from_high_60_pct >= -12%`(고점 부근에서 돌파를 준비하는 종목을 선별하고 큰 폭으로 하락한 뒤 반등하는 종목은 제외합니다).
 
-  2. **振幅收敛与缩量（Contraction Quality — 突破前窗口）**
-     - `vcp_contraction_ratio < 0.70`（统计突破前10日相对再前20日振幅，已排除突破当日放量冲击，理想值 `< 0.55`）。
-     - 配合 `boll_squeeze_prior == true`（突破前布林已收口）或 `boll_squeeze == true`，以及收缩末端缩量（`volume_ratio_5d <= 0.85` 筑底或突破当日 `>= 1.5`）。
+  2. **진폭 수축 및 거래량 감소 (수축 품질 — 돌파 전 구간)**
+     - `vcp_contraction_ratio < 0.70`인지 확인합니다(돌파 당일 거래량 급증은 제외하고, 돌파 전 10일 진폭을 그 직전 20일 진폭과 비교해 계산하며 이상적인 값은 `< 0.55`입니다).
+     - `boll_squeeze_prior == true`(돌파 전 볼린저 밴드 수축) 또는 `boll_squeeze == true`인지 함께 확인하고, 수축 막바지의 거래량 감소도 확인합니다(바닥 다지기 구간은 `volume_ratio_5d <= 0.85`, 돌파 당일은 `>= 1.5`).
 
-  3. **枢轴突破与窄止损执行**
-     - 若今日放量上穿枢轴高点（`donchian_signal == "breakout_20_high"` 或 `boll_squeeze_breakout == true` 且 `obv_trend == "rising"`），可右侧积极跟进，入场日将最后一次紧缩区下沿或 `atr_stop_loss_long` 固定记为初始止损；持仓防守关注 `atr_trailing_stop_long`。
+  3. **피벗 돌파 및 좁은 손절폭 적용**
+     - 오늘 거래량을 동반해 피벗 고점을 상향 돌파한 경우(`donchian_signal == "breakout_20_high"` 또는 `boll_squeeze_breakout == true` 및 `obv_trend == "rising"`), 돌파 확인 후 적극적으로 진입할 수 있습니다. 진입 당일 마지막 수축 구간의 하단 또는 `atr_stop_loss_long`을 초기 손절선으로 고정 기록하고, 보유 중에는 `atr_trailing_stop_long`을 방어 기준으로 삼습니다.
 
-  评分调整建议：
-  - 多头Stage-2 + `vcp_contraction_ratio < 0.65` + 放量枢轴突破（`volume_ratio_5d >= 1.5`）：`sentiment_score +15`
-  - 紧贴高点（`dist_from_high_60_pct >= -10%`）缩量收敛等待触发：`sentiment_score +9`
-  - 跌破前高下方 -15% 以上或突破前结构波动反扩（`vcp_contraction_ratio > 1.2`）：`sentiment_score -10`
+  점수 조정 제안:
+  - 상승 추세 2단계 + `vcp_contraction_ratio < 0.65` + 거래량을 동반한 피벗 돌파(`volume_ratio_5d >= 1.5`): `sentiment_score +15`
+  - 고점에 근접한 상태(`dist_from_high_60_pct >= -10%`)에서 거래량이 감소하며 수축 돌파를 기다리는 경우: `sentiment_score +9`
+  - 최근 고점보다 15% 넘게 하락했거나 돌파 전 변동성이 다시 확대된 경우(`vcp_contraction_ratio > 1.2`): `sentiment_score -10`

@@ -1762,6 +1762,71 @@ def _run_analysis_with_runtime_scheduler_lock(
     return bool(lock_acquired and task_result["ok"])
 
 
+_API_PORT_PROBE_RETRY_INTERVAL_SECONDS = 0.5
+_API_PORT_PROBE_RETRY_TIMEOUT_SECONDS = 10.0
+
+
+def _describe_api_port_owner(port: int) -> str:
+    """Best-effort listener list for the port-conflict error message."""
+    try:
+        import subprocess
+
+        result = subprocess.run(
+            ["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN"],
+            capture_output=True,
+            text=True,
+            timeout=2,
+        )
+    except Exception:  # noqa: BLE001 - diagnostic only
+        return ""
+    listeners = [
+        " ".join(line.split())
+        for line in (result.stdout or "").splitlines()[1:]
+        if line.strip()
+    ]
+    return f"; listeners: {' | '.join(listeners)}" if listeners else ""
+
+
+def _probe_api_port(host: str, port: int) -> None:
+    """Bind-test the port the same way uvicorn will, retrying briefly.
+
+    The previous server can take a moment to release the port after SIGTERM.
+    Retrying avoids failing a restart on that short window, and SO_REUSEADDR
+    matches uvicorn so lingering TIME_WAIT connections do not cause a false
+    "port unavailable" error.
+    """
+    import socket
+
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    deadline = time.monotonic() + _API_PORT_PROBE_RETRY_TIMEOUT_SECONDS
+    last_error: Optional[OSError] = None
+    logged_wait = False
+    while True:
+        probe = socket.socket(family, socket.SOCK_STREAM)
+        try:
+            if os.name != "nt":
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            probe.bind((host, port))
+            return
+        except OSError as exc:
+            last_error = exc
+        finally:
+            probe.close()
+
+        if time.monotonic() >= deadline:
+            break
+        if not logged_wait:
+            logged_wait = True
+            logger.warning(
+                f"포트 {host}:{port}가 아직 사용 중입니다. 이전 프로세스 종료를 기다리며 재시도합니다"
+            )
+        time.sleep(_API_PORT_PROBE_RETRY_INTERVAL_SECONDS)
+
+    raise RuntimeError(
+        f"FastAPI port is not available: {host}:{port}{_describe_api_port_owner(port)}"
+    ) from last_error
+
+
 def start_api_server(host: str, port: int, config: Config) -> None:
     """
     在后台线程启动 FastAPI 服务
@@ -1771,17 +1836,10 @@ def start_api_server(host: str, port: int, config: Config) -> None:
         port: 监听端口
         config: 配置对象
     """
-    import socket
     import threading
     import uvicorn
 
-    probe = socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET, socket.SOCK_STREAM)
-    try:
-        probe.bind((host, port))
-    except OSError as exc:
-        raise RuntimeError(f"FastAPI port is not available: {host}:{port}") from exc
-    finally:
-        probe.close()
+    _probe_api_port(host, port)
 
     level_name = (config.log_level or "INFO").lower()
     use_config_signal_handlers = True

@@ -1,6 +1,7 @@
 import type React from 'react';
-import { localizeParsedApiError, type ParsedApiError } from '../../api/error';
+import type { ParsedApiError } from '../../api/error';
 import { useUiLanguage } from '../../contexts/UiLanguageContext';
+import { localizeApiErrorCopy } from '../../utils/uiLanguage';
 
 interface ApiErrorAlertProps {
   error: ParsedApiError;
@@ -19,10 +20,17 @@ export const ApiErrorAlert: React.FC<ApiErrorAlertProps> = ({
   dismissLabel,
   onDismiss,
 }) => {
-  const { language, t } = useUiLanguage();
-  const localizedError = localizeParsedApiError(error, language);
-  const showDetails = localizedError.rawMessage.trim()
-    && localizedError.rawMessage.trim() !== localizedError.message.trim();
+  const { chineseOnly, t, uiLanguage } = useUiLanguage();
+  const title = error.category === 'local_connection_failed'
+    ? chineseOnly(error.title, '로컬 서비스에 연결할 수 없습니다')
+    : localizeApiErrorCopy(error.title, uiLanguage);
+  const message = error.category === 'local_connection_failed'
+    ? chineseOnly(
+      error.message,
+      '브라우저에서 로컬 웹 서비스에 연결할 수 없습니다. 서버가 실행 중인지, 수신 주소와 포트가 올바르고 접속 가능한지 확인하세요.',
+    )
+    : localizeApiErrorCopy(error.message, uiLanguage);
+  const showDetails = error.rawMessage.trim() && error.rawMessage.trim() !== error.message.trim();
 
   return (
     <div
@@ -31,8 +39,8 @@ export const ApiErrorAlert: React.FC<ApiErrorAlertProps> = ({
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-sm font-semibold">{localizedError.title}</p>
-          <p className="mt-1 whitespace-pre-line break-words text-xs opacity-90">{localizedError.message}</p>
+          <p className="text-sm font-semibold">{title}</p>
+          <p className="mt-1 whitespace-pre-line break-words text-xs opacity-90">{message}</p>
         </div>
         {onDismiss ? (
           <button
@@ -48,7 +56,7 @@ export const ApiErrorAlert: React.FC<ApiErrorAlertProps> = ({
         <details className="mt-3 rounded-lg border border-subtle bg-surface-2 px-3 py-2">
           <summary className="cursor-pointer text-xs text-[hsl(var(--color-danger-alert-text))] opacity-90">{t('common.details')}</summary>
           <pre className="mt-2 whitespace-pre-wrap break-words text-[11px] leading-5 text-[hsl(var(--color-danger-alert-text))] opacity-85">
-            {localizedError.rawMessage}
+            {error.rawMessage}
           </pre>
         </details>
       ) : null}

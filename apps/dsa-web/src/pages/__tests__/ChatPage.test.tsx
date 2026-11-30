@@ -44,6 +44,7 @@ const {
     { canonicalCode: '000001.SZ', displayCode: '000001', nameZh: '平安银行', aliases: [], market: 'CN', assetType: 'stock', active: true },
     { canonicalCode: 'BABA', displayCode: 'BABA', nameZh: '阿里巴巴', aliases: [], market: 'US', assetType: 'stock', active: true },
     { canonicalCode: '09988.HK', displayCode: '09988', nameZh: '阿里巴巴', aliases: [], market: 'HK', assetType: 'stock', active: true },
+    { canonicalCode: '005930.KS', displayCode: '005930.KS', nameZh: '三星电子', aliases: ['삼성전자'], market: 'KR', assetType: 'stock', active: true },
     { canonicalCode: 'sh000001', displayCode: 'sh000001', nameZh: '上证指数', aliases: ['000001.SH'], market: 'CN', assetType: 'index', active: true },
     { canonicalCode: 'sh000016', displayCode: 'sh000016', nameZh: '上证50', aliases: ['000016.SH'], market: 'CN', assetType: 'index', active: true },
     { canonicalCode: 'sz399001', displayCode: 'sz399001', nameZh: '深证成指', aliases: ['399001.SZ'], market: 'CN', assetType: 'index', active: true },
@@ -215,6 +216,7 @@ beforeAll(() => {
 beforeEach(() => {
   vi.clearAllMocks();
   window.localStorage.removeItem(UI_LANGUAGE_STORAGE_KEY);
+  window.localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'zh');
   mockGetStatus.mockReset();
   mockStoreState.messages = [];
   mockStoreState.activeStockContext = null;
@@ -461,7 +463,7 @@ describe('ChatPage', () => {
   it.each([
     ['sh000001', 'index', '上证指数'],
     ['000001', 'stock', '平安银行'],
-    ['005930.KS', 'stock', '三星电子'],
+    ['005930.KS', 'stock', '삼성전자'],
   ] as const)('shows the accepted server identity %s and uses its type for watchlist eligibility', async (code, type, name) => {
     mockStoreState.stateContract = 'authoritative';
     mockStoreState.activeStockContext = {
@@ -477,6 +479,17 @@ describe('ChatPage', () => {
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
     await waitFor(() => expect(mockStartStream).toHaveBeenLastCalledWith(
       expect.objectContaining({ message: '风险呢', context: undefined }), expect.anything()));
+  });
+
+  it('shows the Korean stock-index name instead of the server Chinese name in Korean UI', async () => {
+    window.localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'ko');
+    mockStoreState.stateContract = 'authoritative';
+    mockStoreState.activeStockContext = {
+      stock_code: '005930.KS', canonical_id: '005930.KS', stock_name: '三星电子', asset_type: 'stock',
+    };
+    render(<UiLanguageProvider><MemoryRouter initialEntries={['/chat']}><ChatPage /></MemoryRouter></UiLanguageProvider>);
+    expect(await screen.findByLabelText('Current discussion object')).toHaveTextContent('삼성전자 · 005930.KS');
+    expect(mockStartStream).not.toHaveBeenCalled();
   });
 
   it('keeps input and explicit Skill draft on an acceptance conflict and provides manual refresh, not auto resend', async () => {
@@ -684,6 +697,15 @@ describe('ChatPage', () => {
     expect(sessionCard).toHaveAttribute('aria-current', 'page');
   });
 
+  it('formats conversation dates in Korean for the Korean UI', async () => {
+    window.localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'ko');
+    render(<UiLanguageProvider><MemoryRouter initialEntries={['/chat']}><ChatPage /></MemoryRouter></UiLanguageProvider>);
+
+    const sessionCard = await screen.findByRole('button', { name: /대화 열기/ });
+    expect(sessionCard).toHaveTextContent(new Date('2026-03-15T09:05:00Z').toLocaleDateString('ko-KR', { month: 'short', day: 'numeric' }));
+    expect(sessionCard).not.toHaveTextContent(new Date('2026-03-15T09:05:00Z').toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' }));
+  });
+
   it('renders a separate delete button for each session and opens confirmation without switching', async () => {
     render(
       <MemoryRouter initialEntries={['/chat']}>
@@ -851,6 +873,55 @@ describe('ChatPage', () => {
 
     expect(await screen.findByRole('checkbox', { name: '趋势分析' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: '通用分析' })).not.toBeChecked();
+  });
+
+  it('translates live and saved AI progress and the copy button in Korean', async () => {
+    window.localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'ko');
+    mockStoreState.loading = true;
+    mockStoreState.progressSteps = [
+      { type: 'generating', message: '正在生成最终分析...' },
+    ];
+    mockStoreState.messages = [{
+      id: 'assistant-1',
+      role: 'assistant',
+      content: '분석 결과',
+      thinkingSteps: [
+        { type: 'thinking', message: '正在制定分析路径...' },
+        { type: 'tool_start', tool: 'search_stock_news', display_name: '搜索股票新闻' },
+        { type: 'thinking', message: '「新闻搜索」已完成，继续深入分析...' },
+      ],
+    }];
+    render(<UiLanguageProvider><MemoryRouter><ChatPage /></MemoryRouter></UiLanguageProvider>);
+
+    expect(await screen.findByText('최종 분석을 생성하는 중입니다...')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '복사' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /사고 과정/ }));
+    expect(screen.getByText('분석 계획을 세우는 중입니다...')).toBeInTheDocument();
+    expect(screen.getByText('종목 뉴스 검색...')).toBeInTheDocument();
+    expect(screen.getByText('종목 뉴스 검색 완료. 분석을 계속하는 중입니다...')).toBeInTheDocument();
+  });
+
+  it('localizes built-in Chinese strategy names and descriptions in Korean UI', async () => {
+    window.localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'ko');
+    mockStoreState.messages = [{ id: 'old-strategy', role: 'assistant', content: '분석 결과', skillName: '缠论结构' }];
+    mockGetSkills.mockResolvedValue({
+      skills: [
+        { id: 'bull_trend', name: 'Default', description: 'English description' },
+        { id: 'ma_golden_cross', name: '均线金叉', description: '检测均线金叉配合量能确认信号。' },
+        { id: 'custom_strategy', name: '自定义策略', description: '自定义说明' },
+      ],
+      default_skill_id: 'bull_trend',
+    });
+    render(<UiLanguageProvider><MemoryRouter><ChatPage /></MemoryRouter></UiLanguageProvider>);
+
+    const goldenCross = await screen.findByRole('checkbox', { name: '이동평균 골든크로스' });
+    expect(screen.getByText('찬 이론')).toBeInTheDocument();
+    expect(goldenCross).toHaveAttribute('value', 'ma_golden_cross');
+    expect(screen.getByRole('checkbox', { name: 'Default' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: '自定义策略' })).toBeInTheDocument();
+
+    fireEvent.mouseEnter(goldenCross.closest('label')!);
+    expect(screen.getByText(/거래량을 바탕으로 추세 전환/)).toBeInTheDocument();
   });
 
   it('keeps the restored session skills when the Skill catalog finishes loading', async () => {
@@ -1255,6 +1326,17 @@ describe('ChatPage', () => {
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
     await waitFor(() => expect(mockStartStream).toHaveBeenCalledWith(
       expect.objectContaining({ message: '分析茅台', context: undefined }), expect.anything()));
+  });
+
+  it('sends Korean UI language as the chat response language', async () => {
+    window.localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'ko');
+    mockGetStatus.mockResolvedValueOnce({ backend: 'litellm', available: true, experimental: false, errorCode: null, message: null });
+    render(<UiLanguageProvider><MemoryRouter initialEntries={['/chat']}><ChatPage /></MemoryRouter></UiLanguageProvider>);
+    const input = await screen.findByPlaceholderText(/005930.KS 분석/);
+    fireEvent.change(input, { target: { value: '삼성전자' } });
+    fireEvent.click(screen.getByRole('button', { name: '전송' }));
+    await waitFor(() => expect(mockStartStream).toHaveBeenCalledWith(
+      expect.objectContaining({ message: '삼성전자', context: { report_language: 'ko' } }), expect.anything()));
   });
 
   it('does not guess when one stock name maps to multiple markets', async () => {

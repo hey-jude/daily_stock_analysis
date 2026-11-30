@@ -9,6 +9,7 @@ import { RunFlowEventList } from './RunFlowEventList';
 import { RunFlowGraph } from './RunFlowGraph';
 import { RunFlowNodeDetails } from './RunFlowNodeDetails';
 import { RunFlowSummaryBar } from './RunFlowSummaryBar';
+import { localizeRunFlowCopy } from './utils';
 import { buildRunFlowTopologyModel } from './topologyViewModel';
 
 interface RunFlowPanelProps {
@@ -17,7 +18,7 @@ interface RunFlowPanelProps {
 }
 
 export const RunFlowPanel: React.FC<RunFlowPanelProps> = ({ source, title }) => {
-  const { t } = useUiLanguage();
+  const { t, uiLanguage } = useUiLanguage();
   const { snapshot, isLoading, error, refetch } = useRunFlowSnapshot({
     source,
     enabled: Boolean(source),
@@ -102,8 +103,8 @@ export const RunFlowPanel: React.FC<RunFlowPanelProps> = ({ source, title }) => 
       <div className="space-y-4" data-testid="run-flow-panel-error">
         <InlineAlert
           variant="danger"
-          title={error.title || t('runFlow.errorTitle')}
-          message={error.message}
+          title={error.title ? localizeRunFlowCopy(error.title, uiLanguage) : t('runFlow.errorTitle')}
+          message={localizeRunFlowCopy(error.message, uiLanguage)}
           className="rounded-xl px-3 py-2 text-sm shadow-none"
         />
         <Button type="button" variant="secondary" size="sm" onClick={() => void refetch()}>

@@ -1,5 +1,5 @@
-import type { SetupStatusResponse, SystemConfigCategory } from '../types/systemConfig';
-import type { UiLanguage } from '../i18n/uiText';
+import type { SetupStatusCheck, SystemConfigCategory } from '../types/systemConfig';
+import type { UiLanguage, UiLanguagePreference } from '../i18n/uiText';
 
 const categoryTitleMap: Record<UiLanguage, Record<SystemConfigCategory, string>> = {
   zh: {
@@ -173,7 +173,6 @@ const fieldTitleMap: Record<string, string> = {
   MAX_WORKERS: '最大并发线程数',
   SCHEDULE_ENABLED: '启用定时任务',
   DSA_RUNTIME_SCHEDULER_TIMEOUT_SECONDS: '定时分析硬超时（秒）',
-  DSA_TIMEOUT_PARTIAL_NOTIFY: '超时部分完成通知',
   SCHEDULE_TIMES: '定时执行时间',
   SCHEDULE_RUN_IMMEDIATELY: '启动定时模式后立即执行',
   TRADING_DAY_CHECK_ENABLED: '启用交易日检查',
@@ -205,7 +204,6 @@ const fieldTitleMap: Record<string, string> = {
   AGENT_ORCHESTRATOR_MODE: '编排模式',
   AGENT_ORCHESTRATOR_TIMEOUT_S: 'Agent 超时（秒）',
   AGENT_RISK_OVERRIDE: '风控 Agent 否决',
-  AGENT_DEBATE_ENABLED: '条件触发多空证据辩论',
   AGENT_SKILL_AUTOWEIGHT: '策略自动加权',
   AGENT_SKILL_ROUTING: '策略路由模式',
   AGENT_MEMORY_ENABLED: '记忆与校准',
@@ -282,13 +280,13 @@ const fieldDescriptionMap: Record<string, string> = {
   ANSPIRE_LLM_ENABLED: '开启后，未配置更高优先级 LLM 渠道或 OpenAI 兼容密钥时，ANSPIRE_API_KEYS 会自动作为 Anspire 大模型密钥使用。',
   ANSPIRE_LLM_BASE_URL: 'Anspire OpenAI 兼容网关地址，默认 https://open-gateway.anspire.cn/v6，海外可用 https://open-gateway.anspire.ai/v6。',
   ANSPIRE_LLM_MODEL: '仅填写 ANSPIRE_API_KEYS 时自动使用的模型，默认 Doubao-Seed-2.0-lite。',
-  DEEPSEEK_API_KEY: 'DeepSeek 官方 API 密钥。填写后自动使用 deepseek-flash 模型（旧别名 deepseek-v4-flash 仅临时兼容）。',
+  DEEPSEEK_API_KEY: 'DeepSeek 官方 API 密钥。填写后自动使用 deepseek-v4-flash 模型。',
   GEMINI_API_KEY: '用于 Gemini 服务调用的密钥。',
   GEMINI_MODEL: '设置 Gemini 分析模型名称。',
   GEMINI_TEMPERATURE: '控制模型输出随机性，范围通常为 0.0 到 2.0。',
   OPENAI_API_KEY: '用于 OpenAI 兼容服务调用的密钥。',
   OPENAI_BASE_URL: 'OpenAI 兼容 API 地址，例如 https://api.deepseek.com/v1。',
-  OPENAI_MODEL: 'OpenAI 兼容模型名称，例如 gpt-6.1-terra、deepseek-flash。',
+  OPENAI_MODEL: 'OpenAI 兼容模型名称，例如 gpt-6.1-terra、deepseek-v4-flash。',
   WECHAT_WEBHOOK_URL: '企业微信机器人 Webhook 地址。',
   FEISHU_WEBHOOK_URL: '用于群消息推送的飞书自定义机器人 Webhook。它才是通知发送入口，和 FEISHU_APP_ID / FEISHU_APP_SECRET 不是一回事。',
   FEISHU_WEBHOOK_SECRET: '飞书群机器人安全设置里的“签名校验”密钥。开启签名后必须同步填写，否则会推送失败。',
@@ -352,7 +350,6 @@ const fieldDescriptionMap: Record<string, string> = {
   MAX_WORKERS: '异步任务队列最大并发数。配置保存后，队列空闲时会自动应用；繁忙时延后生效。',
   SCHEDULE_ENABLED: '启用每日定时分析任务。',
   DSA_RUNTIME_SCHEDULER_TIMEOUT_SECONDS: 'Web/API 定时分析的最长运行时间；超时后终止独立分析进程，最小 60 秒。',
-  DSA_TIMEOUT_PARTIAL_NOTIFY: 'Web/API 定时分析硬超时后，仅在已有落库结果且开关允许推送时尝试发送「部分完成」通知；设为 false 时仍记录结构化 last_error，但不推送。',
   SCHEDULE_TIMES: '多个每日定时任务执行时间，使用逗号分隔；Web 设置页会以时间控件维护。',
   SCHEDULE_RUN_IMMEDIATELY: '仅影响 schedule 模式启动时是否立即触发一次任务；保存 Web 设置不会触发执行。',
   TRADING_DAY_CHECK_ENABLED: '启用交易日校验，非交易日自动跳过定时分析。',
@@ -362,7 +359,7 @@ const fieldDescriptionMap: Record<string, string> = {
   RUN_IMMEDIATELY: '程序启动后立即执行一次分析任务。',
   MARKET_REVIEW_ENABLED: '是否启用大盘复盘流程。',
   DAILY_MARKET_CONTEXT_ENABLED: '默认开启。开启后会把当日大盘摘要注入个股分析，并在高风险或退潮环境下软化激进买入建议；关闭后仍可运行大盘复盘。',
-  MARKET_REVIEW_REGION: '大盘复盘默认市场区域（如 cn/hk/us/jp/kr/tw/au/both），支持逗号分隔子集，如 `cn,us,jp`。',
+  MARKET_REVIEW_REGION: '大盘复盘默认市场区域（如 cn/hk/us/jp/kr/tw/both），支持逗号分隔子集，如 `cn,us,jp`。',
   MARKET_REVIEW_COLOR_SCHEME: '控制大盘复盘指数涨跌幅图标颜色：green_up 为绿涨红跌，red_up 为红涨绿跌。',
   ANALYSIS_DELAY: '启动任务前的延迟秒数，可用于等待依赖服务就绪。',
   SAVE_CONTEXT_SNAPSHOT: '控制是否持久化整份分析历史 context_snapshot；关闭后不会保存低敏输入概览、市场阶段摘要和增强上下文，但不影响当次分析的 pack 构建或 Prompt 摘要。',
@@ -384,7 +381,6 @@ const fieldDescriptionMap: Record<string, string> = {
   AGENT_ORCHESTRATOR_MODE: "Multi-Agent 编排深度。quick（技术→决策）、standard（技术→情报→决策）、full（含风控）、specialist（含策略专家评估）。",
   AGENT_ORCHESTRATOR_TIMEOUT_S: "Agent 执行总超时预算（秒）。single-agent 用作整体 ReAct 循环预算，multi-agent 用作协作编排预算；0 表示不限制。",
   AGENT_RISK_OVERRIDE: "允许风控 Agent 在发现关键风险时否决买入信号。",
-  AGENT_DEBATE_ENABLED: '多 Agent 出现方向分歧或买入意见置信度达到 0.75 时，启用证据对照和风控必审。',
   AGENT_SKILL_AUTOWEIGHT: "基于样本充足的真实 Skill Outcome 保守调整策略权重。",
   AGENT_SKILL_ROUTING: "策略选择方式。auto 按市场状态自动选择，manual 使用 AGENT_SKILLS 列表。",
   AGENT_MEMORY_ENABLED: "启用记忆与校准系统，追踪历史分析准确率并自动调节置信度。",
@@ -571,6 +567,12 @@ const fieldOptionLabelMapEn: Record<string, Record<string, string>> = {
   },
 };
 
+const compressionProfileLabelsKo: Record<string, string> = {
+  cost: '비용 절감 우선',
+  balanced: '균형형 (권장)',
+  long_context_raw_first: '긴 대화 원문 보존 우선',
+};
+
 function normalizeOptionToken(raw: string): string {
   return raw.trim().toLowerCase();
 }
@@ -607,11 +609,15 @@ export function getFieldOptionLabel(
   key: string,
   value: string,
   fallbackLabel?: string,
-  locale: UiLanguage = 'zh',
+  locale: UiLanguagePreference = 'zh',
 ): string {
-  const map = locale === 'en' ? fieldOptionLabelMapEn[key] : fieldOptionLabelMap[key];
+  const map = locale === 'zh' ? fieldOptionLabelMap[key] : fieldOptionLabelMapEn[key];
+  const koreanFallback = locale === 'ko' && key === 'AGENT_CONTEXT_COMPRESSION_PROFILE'
+    && (!fallbackLabel || /\p{Script=Han}/u.test(fallbackLabel))
+    ? compressionProfileLabelsKo[normalizeOptionToken(value)]
+    : undefined;
   if (!map) {
-    return fallbackLabel ?? value;
+    return koreanFallback ?? fallbackLabel ?? value;
   }
 
   const byValue = map[normalizeOptionToken(value)];
@@ -626,22 +632,81 @@ export function getFieldOptionLabel(
     }
   }
 
-  return fallbackLabel ?? value;
+  return koreanFallback ?? fallbackLabel ?? value;
 }
 
-/** Show the English setup-check texts the API sends when the UI is in English. */
-export function localizeSetupStatus(
-  status: SetupStatusResponse | null,
-  locale: UiLanguage,
-): SetupStatusResponse | null {
-  if (!status || locale !== 'en') return status;
+const setupCheckTextKo = new Map([
+  ['LLM 主渠道', '기본 LLM 채널'],
+  ['Agent 渠道', 'Agent 채널'],
+  ['自选股', '관심 종목'],
+  ['通知渠道', '알림 채널'],
+  ['数据库 / 本地存储', '데이터베이스 / 로컬 저장소'],
+  ['显式主模型', '직접 지정한 기본 모델'],
+  ['LLM 渠道', 'LLM 채널'],
+  ['主模型未出现在当前 LiteLLM YAML model_list 中', '현재 LiteLLM YAML의 model_list에 기본 모델이 없습니다'],
+  ['主模型未出现在当前启用渠道模型列表中', '활성화된 채널의 모델 목록에 기본 모델이 없습니다'],
+  ['主模型缺少可用渠道或匹配的 API Key', '기본 모델에 사용할 수 있는 채널이나 일치하는 API 키가 없습니다'],
+  ['尚未检测到主模型配置', '기본 모델 설정을 찾을 수 없습니다'],
+  ['已选择 codex_cli，但 DSA 后端进程当前 PATH 中找不到 codex 可执行文件。', 'codex_cli를 선택했지만 DSA 백엔드의 현재 PATH에서 codex 실행 파일을 찾을 수 없습니다.'],
+  ['请确认 Codex CLI 已安装到后端 PATH 可见目录；桌面端请完全退出并重开。打开 Codex CLI 交互窗口不会改变已运行后端的 PATH；若找到后仍失败，再检查 Codex CLI 登录态，或将 GENERATION_BACKEND 设回 litellm。', '백엔드의 PATH에 포함된 디렉터리에 Codex CLI를 설치하세요. 데스크톱 앱은 완전히 종료한 뒤 다시 열어 주세요. Codex CLI 창을 열어도 실행 중인 백엔드의 PATH는 바뀌지 않습니다. 실행 파일을 찾은 뒤에도 실패하면 로그인 상태를 확인하거나 GENERATION_BACKEND를 litellm으로 되돌리세요.'],
+  ['请先安装并登录对应 CLI，或将 GENERATION_BACKEND 设回 litellm。', '해당 CLI를 설치하고 로그인하거나 GENERATION_BACKEND를 litellm으로 되돌리세요.'],
+  ['请配置 LITELLM_MODEL、LLM_CHANNELS、LITELLM_CONFIG 或 legacy provider API Key。', 'LITELLM_MODEL, LLM_CHANNELS, LITELLM_CONFIG 또는 기존 제공자의 API 키를 설정하세요.'],
+  ['请将 AGENT_GENERATION_BACKEND 设为 auto 或 litellm，并配置 LiteLLM 工具调用渠道。', 'AGENT_GENERATION_BACKEND를 auto 또는 litellm으로 설정하고 LiteLLM 도구 호출 채널을 구성하세요.'],
+  ['普通分析使用 Codex CLI；但当前 LiteLLM Agent 路径继承的是 Hermes-only 模型，Hermes Phase 3 不支持 Agent 工具调用。', '일반 분석은 Codex CLI를 사용합니다. 현재 LiteLLM Agent는 Hermes 전용 모델을 상속하며, Hermes Phase 3에서는 Agent 도구 호출을 지원하지 않습니다.'],
+  ['如需使用 Ask-Stock Agent，请配置非 Hermes 的 AGENT_LITELLM_MODEL，或配置包含非 Hermes deployment 的 mixed Agent route。', 'Ask-Stock Agent를 사용하려면 AGENT_LITELLM_MODEL에 Hermes 이외의 모델을 지정하거나, Hermes 이외의 배포를 포함한 혼합 Agent 경로를 구성하세요.'],
+  ['AGENT_GENERATION_BACKEND 已选择 litellm，但未检测到可用 LiteLLM 模型配置。', 'AGENT_GENERATION_BACKEND가 litellm으로 설정되어 있지만 사용 가능한 LiteLLM 모델 설정을 찾을 수 없습니다.'],
+  ['如需使用 Ask-Stock Agent，请配置 AGENT_LITELLM_MODEL、LITELLM_MODEL、LLM_CHANNELS 或 LITELLM_CONFIG。', 'Ask-Stock Agent를 사용하려면 AGENT_LITELLM_MODEL, LITELLM_MODEL, LLM_CHANNELS 또는 LITELLM_CONFIG를 설정하세요.'],
+  ['Agent 工具调用需要 LiteLLM 模型配置；local CLI 主生成方式不会被自动继承。', 'Agent 도구 호출에는 LiteLLM 모델이 필요합니다. 기본 생성에 사용하는 로컬 CLI는 자동으로 상속되지 않습니다.'],
+  ['如需使用 Ask-Stock Agent，请配置 LiteLLM 模型，或将 AGENT_GENERATION_BACKEND 固定为 litellm 后补齐模型配置。', 'Ask-Stock Agent를 사용하려면 LiteLLM 모델을 설정하거나 AGENT_GENERATION_BACKEND를 litellm으로 지정한 뒤 모델 설정을 완료하세요.'],
+  ['Hermes Phase 3 不支持 Agent 工具调用，且当前继承的主模型没有非 Hermes deployment。', 'Hermes Phase 3에서는 Agent 도구 호출을 지원하지 않으며, 상속한 기본 모델에 Hermes 이외의 배포가 없습니다.'],
+  ['请选择非 Hermes Agent 模型，或配置包含非 Hermes deployment 的 mixed Agent route。', 'Hermes 이외의 Agent 모델을 선택하거나, Hermes 이외의 배포를 포함한 혼합 Agent 경로를 구성하세요.'],
+  ['未单独配置 Agent 主模型，将继承 LLM 主渠道。', 'Agent 전용 모델이 설정되지 않아 기본 LLM 채널을 상속합니다.'],
+  ['Agent 未配置独立模型，且 LLM 主渠道尚不可用。', 'Agent 전용 모델이 없으며 기본 LLM 채널도 아직 사용할 수 없습니다.'],
+  ['请先补齐 LLM 主渠道配置。', '먼저 기본 LLM 채널 설정을 완료하세요.'],
+  ['请选择非 Hermes Agent 模型，或配置 mixed route 中的非 Hermes deployment。', 'Hermes 이외의 Agent 모델을 선택하거나 혼합 경로에 Hermes 이외의 배포를 구성하세요.'],
+  ['请调整 AGENT_LITELLM_MODEL 或补齐对应渠道配置。', 'AGENT_LITELLM_MODEL을 변경하거나 해당 채널 설정을 완료하세요.'],
+  ['当前 STOCK_LIST 为空。', 'STOCK_LIST가 비어 있습니다.'],
+  ['请至少添加 1 只股票用于首次试跑。', '시험 분석을 하려면 종목을 하나 이상 추가하세요.'],
+  ['已检测到至少一个通知渠道配置。', '설정된 알림 채널이 하나 이상 있습니다.'],
+  ['通知为可选项，未配置也不影响首次跑通。', '알림은 선택 사항입니다. 설정 없이도 첫 분석을 실행할 수 있습니다.'],
+  ['需要推送时可稍后配置飞书、钉钉、Telegram、邮件或其他通知渠道。', '푸시 알림이 필요하면 나중에 Feishu, DingTalk, Telegram, 이메일 등의 채널을 설정할 수 있습니다.'],
+  ['请检查 DATABASE_PATH 或上级目录权限。', 'DATABASE_PATH 또는 상위 디렉터리의 권한을 확인하세요.'],
+  ['请调整 DATABASE_PATH 或目录权限。', 'DATABASE_PATH 또는 디렉터리 권한을 조정하세요.'],
+]);
+
+const setupCheckPatternsKo: ReadonlyArray<[RegExp, (...parts: string[]) => string]> = [
+  [/^已配置 (\d+) 只股票。$/, (count) => `종목 ${count}개가 설정되어 있습니다.`],
+  [/^已检测到 (.+?): (.+)$/, (source, model) => `${setupCheckTextKo.get(source) ?? source} 감지: ${model}`],
+  [/^已配置 Agent 主模型: (.+)$/, (model) => `Agent 기본 모델 설정: ${model}`],
+  [/^已启用 (.+) 本地生成 Backend（experimental\/limited）。$/, (name) => `${name} 로컬 생성 백엔드가 활성화되어 있습니다(실험 기능, 제한적 지원).`],
+  [/^已选择 (.+?)，但未找到 (.+) 可执行文件。$/, (backend, executable) => `${backend}를 선택했지만 ${executable} 실행 파일을 찾을 수 없습니다.`],
+  [/^Agent 工具调用暂不支持 (.+) text-only backend。$/, (backend) => `Agent 도구 호출은 텍스트 전용 백엔드 ${backend}를 지원하지 않습니다.`],
+  [/^普通分析使用 Codex CLI；Agent 工具调用仍使用 LiteLLM 主模型: (.+)$/, (model) => `일반 분석은 Codex CLI를 사용합니다. Agent 도구 호출은 LiteLLM 기본 모델을 사용합니다: ${model}`],
+  [/^Agent 主模型 (.+) 只有 Hermes deployment，Phase 3 不支持 Agent 工具调用。$/, (model) => `Agent 기본 모델 ${model}에는 Hermes 배포만 있습니다. Phase 3에서는 Agent 도구 호출을 지원하지 않습니다.`],
+  [/^Agent 主模型 (.+) 缺少可用渠道或匹配的 API Key。$/, (model) => `Agent 기본 모델 ${model}에 사용할 수 있는 채널이나 일치하는 API 키가 없습니다.`],
+  [/^数据库路径父目录不可用: (.+)$/, (path) => `데이터베이스 상위 디렉터리를 사용할 수 없습니다: ${path}`],
+  [/^数据库路径可用: (.+)$/, (path) => `데이터베이스 경로를 사용할 수 있습니다: ${path}`],
+  [/^数据库上级目录可创建: (.+)$/, (path) => `데이터베이스 상위 디렉터리를 만들 수 있습니다: ${path}`],
+  [/^数据库路径上级目录不可写: (.+)$/, (path) => `데이터베이스 상위 디렉터리에 쓸 수 없습니다: ${path}`],
+];
+
+function translateSetupCheckText(value: string): string {
+  const translated = setupCheckTextKo.get(value);
+  if (translated) return translated;
+
+  for (const [pattern, format] of setupCheckPatternsKo) {
+    const match = pattern.exec(value);
+    if (match) return format(...match.slice(1));
+  }
+  return value;
+}
+
+export function localizeSetupCheck(check: SetupStatusCheck, language: UiLanguagePreference): SetupStatusCheck {
+  if (language !== 'ko') return check;
   return {
-    ...status,
-    checks: status.checks.map((check) => ({
-      ...check,
-      title: check.titleEn || check.title,
-      message: check.messageEn || check.message,
-      nextStep: check.nextStep ? check.nextStepEn || check.nextStep : check.nextStep,
-    })),
+    ...check,
+    title: translateSetupCheckText(check.title),
+    message: translateSetupCheckText(check.message),
+    nextStep: check.nextStep ? translateSetupCheckText(check.nextStep) : check.nextStep,
   };
 }

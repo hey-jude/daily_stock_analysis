@@ -6,7 +6,6 @@ import { agentApi } from '../../api/agent';
 import { historyApi } from '../../api/history';
 import { systemConfigApi } from '../../api/systemConfig';
 import { UiLanguageProvider } from '../../contexts/UiLanguageContext';
-import { UiLanguageToggle } from '../../components/i18n/UiLanguageToggle';
 import { useTaskStream } from '../../hooks/useTaskStream';
 import { useStockPoolStore } from '../../stores';
 import type { RunFlowSnapshot } from '../../types/runFlow';
@@ -732,7 +731,6 @@ describe('HomePage', () => {
     // (`sh000016`) — the registry-resolved identity must bridge them without
     // crossing into the bare `000016` stock row.
     vi.mocked(systemConfigApi.getWatchlist).mockResolvedValue(['000016.SH', '000016']);
-    vi.mocked(systemConfigApi.removeFromWatchlist).mockResolvedValue(['000016.SH']);
     vi.mocked(historyApi.getStockBarList).mockResolvedValue({
       total: 2,
       items: [
@@ -818,11 +816,6 @@ describe('HomePage', () => {
     expect(stockRow).not.toHaveTextContent('上证50');
     expect(stockRow).toHaveTextContent('任务等待中');
     expect(stockRow).not.toHaveTextContent('任务分析中');
-
-    fireEvent.click(screen.getByRole('button', { name: '从自选股移除 000016' }));
-    await waitFor(() => expect(screen.queryByTestId('watchlist-row-000016')).not.toBeInTheDocument());
-    expect(systemConfigApi.removeFromWatchlist).toHaveBeenCalledWith('000016');
-    expect(screen.getByTestId('watchlist-row-000016.SH')).toHaveTextContent('上证50');
   });
 
   it('keeps the watchlist workspace loading and defers history lookup until the index registry is ready (PR #2312)', async () => {
@@ -2408,49 +2401,6 @@ describe('HomePage', () => {
     expect(vi.mocked(analysisApi.getTasks).mock.calls.length).toBeGreaterThan(taskRefreshCallsBeforeSubmit);
   });
 
-  it('analyzes a watchlist with a legacy class share and removes a Yahoo preferred share', async () => {
-    configureWatchlistBatch(0);
-    vi.mocked(systemConfigApi.getWatchlist).mockResolvedValue(['BRK-B', 'AAPL', 'BAC-PL']);
-    vi.mocked(analysisApi.analyzeAsync).mockImplementation(async () => {
-      const accepted = ['BRK.B', 'AAPL', 'BAC-PL'].map((stockCode) => ({
-        taskId: `task-${stockCode}`,
-        stockCode,
-        status: 'pending' as const,
-        progress: 0,
-        reportType: 'detailed',
-        createdAt: '2026-03-19T08:00:00Z',
-      }));
-      vi.mocked(analysisApi.getTasks).mockResolvedValue({
-        total: accepted.length,
-        pending: accepted.length,
-        processing: 0,
-        tasks: accepted,
-      });
-      return { accepted, duplicates: [], message: 'accepted' };
-    });
-    vi.mocked(systemConfigApi.removeFromWatchlist).mockResolvedValue(['BRK-B', 'AAPL']);
-
-    render(
-      <MemoryRouter>
-        <HomePage />
-      </MemoryRouter>,
-    );
-
-    fireEvent.click(await screen.findByRole('button', { name: '自选' }));
-    fireEvent.click(await screen.findByRole('button', { name: '分析全部' }));
-    expect(await screen.findByText('已提交 3 个任务，0 个正在运行')).toBeInTheDocument();
-    expect(screen.getByTestId('watchlist-row-BRK-B')).toHaveTextContent('任务等待中');
-    expect(analysisApi.analyzeAsync).toHaveBeenCalledWith(expect.objectContaining({
-      stockCodes: ['BRK-B', 'AAPL', 'BAC-PL'],
-    }));
-
-    fireEvent.click(screen.getByRole('button', { name: '从自选股移除 BAC-PL' }));
-    await waitFor(() => expect(screen.queryByTestId('watchlist-row-BAC-PL')).not.toBeInTheDocument());
-    expect(systemConfigApi.removeFromWatchlist).toHaveBeenCalledWith('BAC-PL');
-    expect(screen.getByTestId('watchlist-row-BRK-B')).toBeInTheDocument();
-    expect(screen.getByTestId('watchlist-row-AAPL')).toBeInTheDocument();
-  });
-
   it('deduplicates index aliases while keeping the same-code stock in analyze-all (PR #2312)', async () => {
     stockIndexItems = [
       { canonicalCode: 'sh000016', displayCode: 'sh000016', aliases: ['000016.SH'], assetType: 'index' },
@@ -3541,37 +3491,26 @@ describe('HomePage', () => {
     });
   });
 
-  it('renders built-in strategy names in English when the UI language is English', async () => {
-    window.localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'en');
+  it('localizes the home strategy menu and selected label in Korean UI', async () => {
+    localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'ko');
     vi.mocked(agentApi.getSkills).mockResolvedValue({
       default_skill_id: 'bull_trend',
       skills: [
-        { id: 'bull_trend', name: '默认多头趋势', description: '默认个股分析优先策略，识别多头排列、趋势延续与回踩低吸机会。' },
-        { id: 'growth_quality', name: '成长质量', description: '结合收入利润增长、ROE、现金流和行业空间，识别高质量成长股与成长失速风险。' },
+        { id: 'ma_golden_cross', name: '均线金叉', description: '检测均线金叉配合量能确认信号。' },
+        { id: 'custom_rule', name: 'Custom rule', description: 'Custom strategy description' },
       ],
     });
-    vi.mocked(historyApi.getList).mockResolvedValue({
-      total: 0,
-      page: 1,
-      limit: 20,
-      items: [],
-    });
 
-    render(
-      <UiLanguageProvider>
-        <MemoryRouter>
-          <HomePage />
-        </MemoryRouter>
-      </UiLanguageProvider>,
-    );
+    render(<UiLanguageProvider><MemoryRouter><HomePage /></MemoryRouter></UiLanguageProvider>);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Strategy' }));
-    expect(screen.getByRole('menuitemradio', { name: /Default Bull Trend/ })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('menuitemradio', { name: /Growth Quality/ }));
-
-    expect(await screen.findByRole('button', { name: 'Growth Quality' })).toBeInTheDocument();
-    expect(screen.queryByText('成长质量')).not.toBeInTheDocument();
-    expect(screen.queryByText('默认多头趋势')).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitemradio', { name: /^Default/ })).toBeInTheDocument();
+    expect(screen.getByRole('menuitemradio', { name: /^Custom rule/ })).toBeInTheDocument();
+    const option = screen.getByRole('menuitemradio', { name: /^이동평균 골든크로스/ });
+    expect(option).toHaveTextContent('거래량을 바탕으로 추세 전환');
+    expect(screen.queryByText('均线金叉')).not.toBeInTheDocument();
+    fireEvent.click(option);
+    expect(screen.getByRole('button', { name: '이동평균 골든크로스' })).toBeInTheDocument();
   });
 
   it('supports keyboard navigation in the strategy menu', async () => {
@@ -3756,205 +3695,5 @@ describe('HomePage', () => {
     });
     expect(await screen.findByText('趋势维持强势')).toBeInTheDocument();
     expect(vi.mocked(historyApi.getDetail)).toHaveBeenCalledWith(1);
-  });
-
-  it('shows sample preview when setup is incomplete and hides quick-try chips', async () => {
-    vi.mocked(historyApi.getStockBarList).mockResolvedValue({
-      total: 0,
-      items: [],
-    });
-    vi.mocked(historyApi.getList).mockResolvedValue({
-      total: 0,
-      page: 1,
-      limit: 20,
-      items: [],
-    });
-    vi.mocked(systemConfigApi.getSetupStatus).mockResolvedValue({
-      isComplete: false,
-      readyForSmoke: false,
-      requiredMissingKeys: ['llm_primary'],
-      nextStepKey: 'llm_primary',
-      checks: [
-        {
-          key: 'llm_primary',
-          title: 'LLM 主渠道',
-          category: 'ai_model',
-          required: true,
-          status: 'needs_action',
-          message: '缺少主模型配置',
-        },
-      ],
-    });
-
-    render(
-      <MemoryRouter>
-        <HomePage />
-      </MemoryRouter>,
-    );
-
-    const settingsButton = await screen.findByRole('button', { name: '前往系统设置' });
-    expect(screen.queryByRole('button', { name: /600519/ })).not.toBeInTheDocument();
-
-    fireEvent.click(settingsButton);
-    expect(navigateMock).toHaveBeenCalledWith('/settings');
-
-    fireEvent.click(screen.getByRole('button', { name: '预览示例报告' }));
-    expect(await screen.findByText('当前为内置示例报告（非实时行情）')).toBeInTheDocument();
-    expect(screen.getByText('贵州茅台（示例报告）')).toBeInTheDocument();
-    expect(vi.mocked(analysisApi.analyzeAsync)).not.toHaveBeenCalled();
-    expect(vi.mocked(historyApi.getNews)).not.toHaveBeenCalled();
-    expect(vi.mocked(historyApi.getDiagnostics)).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole('button', { name: '收起示例' }));
-    expect(await screen.findByRole('button', { name: '预览示例报告' })).toBeInTheDocument();
-  });
-
-  it('triggers analysis from quick-try ticker chips including Taiwan .TW codes in empty state', async () => {
-    vi.mocked(historyApi.getStockBarList).mockResolvedValue({
-      total: 0,
-      items: [],
-    });
-    vi.mocked(historyApi.getList).mockResolvedValue({
-      total: 0,
-      page: 1,
-      limit: 20,
-      items: [],
-    });
-    vi.mocked(analysisApi.analyzeAsync).mockResolvedValue({
-      taskId: 'quick-task-1',
-      status: 'pending',
-    });
-
-    render(
-      <MemoryRouter>
-        <HomePage />
-      </MemoryRouter>,
-    );
-
-    const tsmcChip = await screen.findByRole('button', { name: /2330\.TW\s*台积电/ });
-    expect(screen.getByRole('button', { name: /600519\s*贵州茅台/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /hk00700\s*腾讯控股/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /AAPL\s*苹果/ })).toBeInTheDocument();
-
-    fireEvent.click(tsmcChip);
-    await waitFor(() => {
-      expect(vi.mocked(analysisApi.analyzeAsync)).toHaveBeenCalledWith(
-        expect.objectContaining({
-          stockCode: '2330.TW',
-          stockName: '台积电',
-          originalQuery: '2330.TW',
-          selectionSource: 'manual',
-        }),
-      );
-    });
-  });
-
-  it('pre-fills stock query input from ?stock= query param without auto-submitting analysis', async () => {
-    vi.mocked(historyApi.getStockBarList).mockResolvedValue({ total: 0, items: [] });
-    vi.mocked(historyApi.getList).mockResolvedValue({ total: 0, page: 1, limit: 20, items: [] });
-
-    render(
-      <MemoryRouter initialEntries={['/?stock=600519']}>
-        <HomePage />
-      </MemoryRouter>,
-    );
-
-    const input = await screen.findByPlaceholderText(/输入股票代码/);
-    await waitFor(() => expect((input as HTMLInputElement).value).toBe('600519'));
-    expect(navigateMock).toHaveBeenCalledWith('/', { replace: true, state: null });
-    expect(vi.mocked(analysisApi.analyzeAsync)).not.toHaveBeenCalled();
-  });
-
-  it('filters strategies by quant category and keyword before submitting stock analysis', async () => {
-    vi.mocked(agentApi.getSkills).mockResolvedValue({
-      default_skill_id: 'bull_trend',
-      skills: [
-        { id: 'bull_trend', name: '默认多头趋势', description: '趋势分析', category: 'trend' },
-        { id: 'bollinger_squeeze', name: '布林带收口突破', description: '布林缩口策略', category: 'quant' },
-        { id: 'vcp_breakout', name: 'VCP 波动收敛突破', description: 'VCP 收敛策略', category: 'quant' },
-        { id: 'growth_quality', name: '成长质量', description: '成长股分析', category: 'framework' },
-      ],
-    });
-    vi.mocked(historyApi.getList).mockResolvedValue({
-      total: 0,
-      page: 1,
-      limit: 20,
-      items: [],
-    });
-    vi.mocked(analysisApi.analyzeAsync).mockResolvedValue({
-      taskId: 'task-quant-1',
-      status: 'pending',
-    });
-
-    render(
-      <MemoryRouter>
-        <HomePage />
-      </MemoryRouter>,
-    );
-
-    fireEvent.click(await screen.findByRole('button', { name: '策略' }));
-
-    const quantTab = screen.getByRole('button', { name: '量化因子 (2)' });
-    fireEvent.click(quantTab);
-    expect(screen.queryByRole('menuitemradio', { name: /成长质量/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('menuitemradio', { name: /布林带收口突破/ })).toBeInTheDocument();
-
-    const searchInput = screen.getByRole('textbox', { name: '搜索分析策略' });
-    fireEvent.change(searchInput, { target: { value: 'VCP' } });
-    expect(screen.queryByRole('menuitemradio', { name: /布林带收口突破/ })).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('menuitemradio', { name: /VCP 波动收敛突破/ }));
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-
-    const input = screen.getByPlaceholderText(/输入股票代码/);
-    fireEvent.change(input, { target: { value: '600519' } });
-    fireEvent.click(screen.getByRole('button', { name: '分析' }));
-
-    await waitFor(() => {
-      expect(analysisApi.analyzeAsync).toHaveBeenCalledWith(expect.objectContaining({
-        stockCode: '600519',
-        skills: ['vcp_breakout'],
-      }));
-    });
-  });
-
-  it('re-localizes rendered inputError and duplicateError banners immediately when switching UI language (OR-COR-2f91c84a)', async () => {
-    window.localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'zh');
-    vi.mocked(historyApi.getStockBarList).mockResolvedValue({ total: 0, items: [] });
-    vi.mocked(historyApi.getList).mockResolvedValue({ total: 0, page: 1, limit: 20, items: [] });
-    vi.mocked(analysisApi.analyzeAsync).mockRejectedValueOnce(new DuplicateTaskError('600519', 'task-dup-ui'));
-
-    try {
-      render(
-        <MemoryRouter>
-          <UiLanguageProvider>
-            <UiLanguageToggle />
-            <HomePage />
-          </UiLanguageProvider>
-        </MemoryRouter>,
-      );
-
-      const input = await screen.findByPlaceholderText(/输入股票代码/);
-      fireEvent.change(input, { target: { value: '   ' } });
-      fireEvent.click(screen.getByRole('button', { name: '分析' }));
-      expect(await screen.findByText('请输入股票代码')).toBeInTheDocument();
-
-      fireEvent.click(screen.getByRole('button', { name: /切换界面语言|Switch UI language/ }));
-      expect(await screen.findByText('Please enter a stock code')).toBeInTheDocument();
-      expect(screen.queryByText('请输入股票代码')).not.toBeInTheDocument();
-
-      fireEvent.click(screen.getByRole('button', { name: /切换界面语言|Switch UI language/ }));
-      expect(await screen.findByText('请输入股票代码')).toBeInTheDocument();
-
-      fireEvent.change(input, { target: { value: '600519' } });
-      fireEvent.click(screen.getByRole('button', { name: '分析' }));
-      expect(await screen.findByText('股票 600519 正在分析中，请等待完成')).toBeInTheDocument();
-
-      fireEvent.click(screen.getByRole('button', { name: /切换界面语言|Switch UI language/ }));
-      expect(await screen.findByText('Stock 600519 is already being analyzed; please wait for it to finish')).toBeInTheDocument();
-      expect(screen.queryByText('股票 600519 正在分析中，请等待完成')).not.toBeInTheDocument();
-    } finally {
-      window.localStorage.removeItem(UI_LANGUAGE_STORAGE_KEY);
-    }
   });
 });

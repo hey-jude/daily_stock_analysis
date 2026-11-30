@@ -50,6 +50,9 @@ import type {
 } from '../types/analysis';
 import type { RunFlowSnapshotSource } from '../types/runFlow';
 import { getTodayInShanghai, shiftDateKey } from '../utils/format';
+import { getKoreanStockName } from '../utils/searchStocks';
+import { localizeApiErrorCopy, localizeTaskCopy } from '../utils/uiLanguage';
+import { localizeChatStrategy } from '../locales/chatStrategies';
 import { useStockIndex } from '../hooks/useStockIndex';
 import { resolveRegisteredIndexCanonical, toAssetAwareCodeKey, type AssetAwareAssetType } from '../utils/stockCode';
 
@@ -257,7 +260,7 @@ async function getTodayAnalysisItems(dateKey: string): Promise<StockBarItem[]> {
 const HomePage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { language: uiLanguage, t } = useUiLanguage();
+  const { language: uiLanguage, uiLanguage: uiLanguagePreference, t } = useUiLanguage();
   const {
     index: stockIndexItems,
     fallback: isStockIndexFallback,
@@ -539,6 +542,21 @@ const HomePage: React.FC = () => {
     }
   }, [analysisSkills, selectedStrategyId]);
 
+  const koreanStockNames = useMemo(() => {
+    const names = new Map<string, string>();
+    if (uiLanguagePreference === 'ko') {
+      for (const item of stockIndexItems) {
+        const name = getKoreanStockName(item);
+        if (name) names.set(item.canonicalCode.toUpperCase(), name);
+      }
+    }
+    return names;
+  }, [stockIndexItems, uiLanguagePreference]);
+  const koreanReportName = selectedReport && koreanStockNames.get(selectedReport.meta.stockCode.toUpperCase());
+  const displayedReport = selectedReport && koreanReportName
+    ? { ...selectedReport, meta: { ...selectedReport.meta, stockName: koreanReportName } }
+    : selectedReport;
+
   const reportLanguage = normalizeReportLanguage(selectedReport?.meta.reportLanguage);
   const liveMarketReviewLanguage = normalizeReportLanguage(marketReviewPayload?.language);
   const isMarketReviewHistoryReport = selectedReport?.meta.reportType === 'market_review';
@@ -552,8 +570,8 @@ const HomePage: React.FC = () => {
   }, [closeHistoryTrend, isHistoryTrendOpen, isHistoryTrendUnavailable]);
 
   const localizedAnalysisSkills = useMemo(
-    () => analysisSkills.map((skill) => localizeSkill(skill, uiLanguage)),
-    [analysisSkills, uiLanguage],
+    () => analysisSkills.map((skill) => localizeSkill(localizeChatStrategy(skill, uiLanguagePreference), uiLanguage)),
+    [analysisSkills, uiLanguage, uiLanguagePreference],
   );
   const selectedStrategy = useMemo(
     () => localizedAnalysisSkills.find((skill) => skill.id === selectedStrategyId),
@@ -1062,7 +1080,7 @@ const HomePage: React.FC = () => {
         variant: 'success',
         title: t('home.marketReviewSubmitted'),
         message: t('home.marketReviewSubmittedWithRegion', {
-          message: result.message,
+          message: localizeTaskCopy(result.message, uiLanguagePreference),
           region: result.region,
         }),
       });
@@ -1078,7 +1096,7 @@ const HomePage: React.FC = () => {
     } finally {
       setIsSubmittingMarketReview(false);
     }
-  }, [marketReviewRegionOverride, notify, pollMarketReviewStatus, scrollMarketReviewFeedbackIntoView, t]);
+  }, [marketReviewRegionOverride, notify, pollMarketReviewStatus, scrollMarketReviewFeedbackIntoView, t, uiLanguagePreference]);
 
   const todayDateKey = getTodayInShanghai();
   useEffect(() => {
@@ -1341,13 +1359,13 @@ const HomePage: React.FC = () => {
               duplicates: duplicateCount,
               rejected: rejectedCount,
               unconfirmed: targetCodes.length - confirmedCodeCount,
-              error: submissionError.message || t('watchlist.batchFailed'),
+              error: localizeApiErrorCopy(submissionError.message, uiLanguagePreference) || t('watchlist.batchFailed'),
             }),
           });
         } else {
           setBatchAnalyzeStatus({
             variant: 'danger',
-            message: submissionError.message || t('watchlist.batchFailed'),
+            message: localizeApiErrorCopy(submissionError.message, uiLanguagePreference) || t('watchlist.batchFailed'),
           });
         }
         return;
@@ -1392,6 +1410,7 @@ const HomePage: React.FC = () => {
     t,
     watchlistTodayStatusBlocked,
     watchlistState.watchlistCodes,
+    uiLanguagePreference,
   ]);
 
   // issue #1661（OR-COM-91cc3feb）：旧个股栏把最近一份大盘复盘注入历史区
@@ -1514,6 +1533,7 @@ const HomePage: React.FC = () => {
                   placeholder={t('home.placeholder')}
                   disabled={isAnalyzing}
                   className={localizedInputError ? 'border-danger/50' : undefined}
+                  koreanUi={uiLanguagePreference === 'ko'}
                 />
               </div>
               {analysisSkills.length > 0 ? (
@@ -1722,7 +1742,7 @@ const HomePage: React.FC = () => {
               <div className="flex h-full flex-col items-center justify-center">
                 <DashboardStateBlock title={t('home.loadingReport')} loading />
               </div>
-            ) : !marketReviewReport && selectedReport ? (
+            ) : !marketReviewReport && selectedReport && displayedReport ? (
               <div className={isHistoryTrendOpen ? 'max-w-6xl space-y-4 pb-8' : 'max-w-4xl space-y-4 pb-8'}>
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   {!isMarketReviewHistoryReport ? (
@@ -1794,7 +1814,7 @@ const HomePage: React.FC = () => {
                 {isHistoryTrendOpen ? (
                   <StockHistoryTrendDrawer
                     key={`stock-history-${selectedReport.meta.id}`}
-                    report={selectedReport}
+                    report={displayedReport}
                     items={stockHistoryItems}
                     total={stockHistoryTotal}
                     hasMore={stockHistoryHasMore}
@@ -1810,7 +1830,7 @@ const HomePage: React.FC = () => {
                   />
                 ) : (
                   <ReportSummary
-                    data={selectedReport}
+                    data={displayedReport}
                     isHistory
                     onOpenRunFlow={openHistoryRunFlow}
                     watchlist={{

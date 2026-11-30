@@ -5,11 +5,11 @@ import type { ConfigValidationIssue, SystemConfigFieldSchema, SystemConfigItem }
 import { useUiLanguage } from '../../contexts/UiLanguageContext';
 import { getSettingsHelpContent } from '../../locales/settingsHelp';
 import { getFieldDescriptionZh, getFieldOptionLabel, getFieldTitleZh } from '../../utils/systemConfigI18n';
-import type { UiLanguage, UiTextKey } from '../../i18n/uiText';
+import type { UiLanguagePreference, UiTextKey } from '../../i18n/uiText';
 import { cn } from '../../utils/cn';
 import { SettingsHelpButton } from './SettingsHelpButton';
 
-function normalizeSelectOptions(key: string, options: SystemConfigFieldSchema['options'] = [], locale: UiLanguage) {
+function normalizeSelectOptions(key: string, options: SystemConfigFieldSchema['options'] = [], locale: UiLanguagePreference) {
   return options.map((option) => {
     if (typeof option === 'string') {
       return { value: option, label: getFieldOptionLabel(key, option, undefined, locale) };
@@ -76,7 +76,7 @@ function renderFieldControl(
   isPasswordEditable: boolean,
   onPasswordFocus: () => void,
   controlId: string,
-  language: UiLanguage,
+  optionLocale: UiLanguagePreference,
   t: (key: UiTextKey) => string,
 ) {
   const schema = item.schema;
@@ -103,7 +103,7 @@ function renderFieldControl(
           disabled={disabled || !schema.isEditable}
           onChange={(event) => onChange(event.target.value)}>
           <option value={value} disabled>{t('settings.agentBackendRemovedLabel')}</option>
-          {normalizeSelectOptions(item.key, schema.options, language).map((option) => (
+          {normalizeSelectOptions(item.key, schema.options, optionLocale).map((option) => (
             <option key={option.value} value={option.value}>{option.label}</option>
           ))}
         </select>
@@ -114,7 +114,7 @@ function renderFieldControl(
           id={controlId}
           value={value}
           onChange={onChange}
-          options={normalizeSelectOptions(item.key, schema.options, language)}
+          options={normalizeSelectOptions(item.key, schema.options, optionLocale)}
           disabled={disabled || !schema.isEditable}
           placeholder={t('common.selectPlaceholder')}
         />
@@ -232,7 +232,7 @@ export const SettingsField: React.FC<SettingsFieldProps> = ({
   onChange,
   issues = [],
 }) => {
-  const { language, t } = useUiLanguage();
+  const { language, uiLanguage, t } = useUiLanguage();
   const schema = item.schema;
   const isMultiValue = isMultiValueField(item);
   const helpContent = getSettingsHelpContent(schema?.helpKey, schema?.description, language);
@@ -295,7 +295,7 @@ export const SettingsField: React.FC<SettingsFieldProps> = ({
           isPasswordEditable,
           () => setIsPasswordEditable(true),
           controlId,
-          language,
+          uiLanguage,
           t,
         )}
 

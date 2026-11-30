@@ -9,6 +9,7 @@ import {
   compactText,
   formatDateTime,
   formatMetadataValue,
+  localizeRunFlowCopy,
   getRunFlowSeverityLabel,
   RUN_FLOW_SEVERITY_STYLE,
 } from './utils';
@@ -56,7 +57,7 @@ export const RunFlowEventList: React.FC<RunFlowEventListProps> = ({
   selectedNodeId,
   onSelectNode,
 }) => {
-  const { language, t } = useUiLanguage();
+  const { language, uiLanguage, t } = useUiLanguage();
   const [filter, setFilter] = useState<EventFilter>('all');
   const sortedEvents = useMemo(() => (
     [...events].sort((left, right) => {
@@ -124,9 +125,9 @@ export const RunFlowEventList: React.FC<RunFlowEventListProps> = ({
                 </span>
                 <span className="font-mono text-[11px] text-muted-text">{compactText(event.type, 28)}</span>
               </div>
-              <p className="mt-2 text-sm font-medium text-foreground">{event.title}</p>
+              <p className="mt-2 text-sm font-medium text-foreground">{localizeRunFlowCopy(event.title, uiLanguage)}</p>
               {event.message ? (
-                <p className="mt-1 text-xs leading-5 text-secondary-text">{event.message}</p>
+                <p className="mt-1 text-xs leading-5 text-secondary-text">{localizeRunFlowCopy(event.message, uiLanguage)}</p>
               ) : null}
               {metadata.length > 0 ? (
                 <div className="mt-2 flex flex-wrap gap-1.5">
@@ -150,7 +151,7 @@ export const RunFlowEventList: React.FC<RunFlowEventListProps> = ({
               type="button"
               className="block w-full"
               onClick={() => onSelectNode(event.nodeId || '')}
-              aria-label={t('runFlow.events.openNode', { title: event.title })}
+              aria-label={t('runFlow.events.openNode', { title: localizeRunFlowCopy(event.title, uiLanguage) })}
             >
               {content}
             </button>

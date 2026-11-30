@@ -6,6 +6,7 @@ import { DashboardPanelHeader } from '../dashboard';
 import type { TaskInfo } from '../../types/analysis';
 import { getRequestedPhaseLabel } from '../../utils/marketPhase';
 import { useUiLanguage } from '../../contexts/UiLanguageContext';
+import { localizeTaskCopy } from '../../utils/uiLanguage';
 
 /**
  * 任务项组件属性
@@ -19,7 +20,8 @@ interface TaskItemProps {
  * 单个任务项
  */
 const TaskItem: React.FC<TaskItemProps> = ({ task, onOpenRunFlow }) => {
-  const { language, t } = useUiLanguage();
+  const { language, uiLanguage, t } = useUiLanguage();
+  const taskName = localizeTaskCopy(task.stockName || task.stockCode, uiLanguage);
   const isPending = task.status === 'pending';
   const isProcessing = task.status === 'processing';
   const isCancelRequested = task.status === 'cancel_requested';
@@ -53,7 +55,7 @@ const TaskItem: React.FC<TaskItemProps> = ({ task, onOpenRunFlow }) => {
           <div className="min-w-0">
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <span className="max-w-full truncate text-sm font-medium text-foreground">
-                {task.stockName || task.stockCode}
+                {taskName}
               </span>
               <span className="shrink-0 text-xs text-muted-text">
                 {task.stockCode}
@@ -76,7 +78,7 @@ const TaskItem: React.FC<TaskItemProps> = ({ task, onOpenRunFlow }) => {
                     onOpenRunFlow(task);
                   }}
                   aria-label={t('taskPanel.openRunFlowAria', {
-                    stock: task.stockName || task.stockCode,
+                    stock: taskName,
                   })}
                 >
                   <Workflow className="h-4 w-4" aria-hidden="true" />
@@ -97,7 +99,7 @@ const TaskItem: React.FC<TaskItemProps> = ({ task, onOpenRunFlow }) => {
 
       {task.message ? (
         <p className="min-w-0 truncate text-xs text-secondary-text">
-          {task.message}
+          {localizeTaskCopy(task.message, uiLanguage)}
         </p>
       ) : null}
 

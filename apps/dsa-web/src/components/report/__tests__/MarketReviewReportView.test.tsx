@@ -203,6 +203,32 @@ describe('MarketReviewReportView', () => {
     expect(screen.queryByText('Decliners')).not.toBeInTheDocument();
   });
 
+  it('localizes Chinese US index labels in saved Korean market reviews', () => {
+    const indices = [
+      ['SPX', '标普500指数', 'S&P 500 지수'],
+      ['IXIC', '纳斯达克综合指数', '나스닥 종합지수'],
+      ['DJI', '道琼斯工业指数', '다우존스 산업평균지수'],
+      ['VIX', 'VIX恐慌指数', 'VIX 변동성 지수'],
+    ];
+    render(
+      <MarketReviewReportView
+        payload={{
+          ...noBreadthMarketReviewPayload,
+          language: 'ko',
+          indices: indices.map(([code, name]) => ({ code, name, current: 5200 })),
+        }}
+        content="# 미국 증시 요약"
+        reportLanguage="ko"
+      />,
+    );
+
+    for (const [, source, translated] of indices) {
+      expect(screen.getByText(translated)).toBeInTheDocument();
+      expect(screen.queryByText(source)).not.toBeInTheDocument();
+    }
+    expect(screen.getByText('시장 등락 종목 수와 거래대금 데이터 없음')).toBeInTheDocument();
+  });
+
   it('formats structured market numbers to two decimal places', () => {
     const payload: MarketReviewPayload = {
       version: 1,

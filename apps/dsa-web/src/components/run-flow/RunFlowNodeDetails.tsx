@@ -7,6 +7,7 @@ import {
   formatDateTime,
   formatDuration,
   formatMetadataValue,
+  localizeRunFlowCopy,
   getRunFlowNodeKindLabel,
   getRunFlowStatusLabel,
   RUN_FLOW_STATUS_STYLE,
@@ -114,7 +115,7 @@ export const RunFlowNodeDetails: React.FC<RunFlowNodeDetailsProps> = ({
   onToggleExpanded,
   onClose,
 }) => {
-  const { language, t } = useUiLanguage();
+  const { language, uiLanguage, t } = useUiLanguage();
 
   if (!node) {
     return (
@@ -142,7 +143,8 @@ export const RunFlowNodeDetails: React.FC<RunFlowNodeDetailsProps> = ({
   const blockScores = dataQuality?.blockScores || {};
   const canToggleExpanded = node.metadata?.topologyGroup === 'provider_attempts' && Boolean(onToggleExpanded);
   const formatDetailStatus = (status: string | undefined) => (
-    isRunFlowStatus(status) ? getRunFlowStatusLabel(status, t) : status || t('runFlow.valueUnavailable')
+    isRunFlowStatus(status) ? getRunFlowStatusLabel(status, t)
+      : localizeRunFlowCopy(status || '', uiLanguage) || t('runFlow.valueUnavailable')
   );
   const detailRows: DetailRow[] = [[t('runFlow.nodeDetails.kind'), getRunFlowNodeKindLabel(node.kind, t)]];
   const addProviderRow = () => {
@@ -205,9 +207,9 @@ export const RunFlowNodeDetails: React.FC<RunFlowNodeDetailsProps> = ({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="label-uppercase">{t('runFlow.nodeDetails.title')}</p>
-          <h3 className="mt-1 truncate text-base font-semibold text-foreground">{node.label}</h3>
+          <h3 className="mt-1 truncate text-base font-semibold text-foreground">{localizeRunFlowCopy(node.label, uiLanguage)}</h3>
           {node.message ? (
-            <p className="mt-2 text-sm leading-6 text-secondary-text">{node.message}</p>
+            <p className="mt-2 text-sm leading-6 text-secondary-text">{localizeRunFlowCopy(node.message, uiLanguage)}</p>
           ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -274,7 +276,7 @@ export const RunFlowNodeDetails: React.FC<RunFlowNodeDetailsProps> = ({
                 {attempts.map((attempt, index) => (
                   <tr key={attempt.id || `${attempt.label}-${index}`}>
                     <td className="px-3 py-2 text-foreground">
-                      <span className="block font-medium">{attempt.label || attempt.provider || t('runFlow.valueUnavailable')}</span>
+                      <span className="block font-medium">{localizeRunFlowCopy(attempt.label || '', uiLanguage) || attempt.provider || t('runFlow.valueUnavailable')}</span>
                       {attempt.provider ? <span className="mt-0.5 block text-muted-text">{attempt.provider}</span> : null}
                     </td>
                     <td className="px-3 py-2 text-secondary-text">{formatDetailStatus(attempt.status)}</td>
@@ -299,12 +301,12 @@ export const RunFlowNodeDetails: React.FC<RunFlowNodeDetailsProps> = ({
               <div key={block.id || `${block.label}-${index}`} className="rounded-lg border border-subtle bg-base/35 px-3 py-2 text-sm">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="truncate font-medium text-foreground">{block.label || t('runFlow.valueUnavailable')}</p>
+                    <p className="truncate font-medium text-foreground">{localizeRunFlowCopy(block.label || '', uiLanguage) || t('runFlow.valueUnavailable')}</p>
                     {block.provider ? <p className="mt-0.5 truncate text-xs text-muted-text">{block.provider}</p> : null}
                   </div>
                   <span className="shrink-0 text-xs text-secondary-text">{formatDetailStatus(block.status)}</span>
                 </div>
-                {block.message ? <p className="mt-2 text-xs leading-5 text-secondary-text">{block.message}</p> : null}
+                {block.message ? <p className="mt-2 text-xs leading-5 text-secondary-text">{localizeRunFlowCopy(block.message, uiLanguage)}</p> : null}
               </div>
             ))}
           </div>
@@ -324,7 +326,7 @@ export const RunFlowNodeDetails: React.FC<RunFlowNodeDetailsProps> = ({
             {dataQuality?.level ? (
               <div className="rounded-lg border border-subtle bg-base/35 px-3 py-2">
                 <dt className="text-xs text-muted-text">{t('runFlow.nodeDetails.qualityLevel')}</dt>
-                <dd className="mt-1 text-foreground">{dataQuality.level}</dd>
+                <dd className="mt-1 text-foreground">{localizeRunFlowCopy(dataQuality.level, uiLanguage)}</dd>
               </div>
             ) : null}
             {[

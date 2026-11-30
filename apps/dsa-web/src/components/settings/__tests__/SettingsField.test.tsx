@@ -404,44 +404,52 @@ describe('SettingsField', () => {
     expect(onChange).toHaveBeenCalledWith('MARKET_REVIEW_REGION', 'cn,jp,kr');
   });
 
-  it('renders context compression profile options with Chinese labels', () => {
+  it.each([
+    ['zh', '上下文压缩策略', '成本优先', '均衡推荐', '长上下文原文优先'],
+    ['ko', 'Context Compression Profile', '비용 절감 우선', '균형형 (권장)', '긴 대화 원문 보존 우선'],
+  ])('renders context compression profile options in %s', (locale, title, cost, balanced, rawFirst) => {
     const onChange = vi.fn();
 
+    localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, locale);
     render(
-      <SettingsField
-        item={{
-          key: 'AGENT_CONTEXT_COMPRESSION_PROFILE',
-          value: 'balanced',
-          rawValueExists: true,
-          isMasked: false,
-          schema: {
+      <UiLanguageProvider>
+        <SettingsField
+          item={{
             key: 'AGENT_CONTEXT_COMPRESSION_PROFILE',
-            category: 'agent',
-            dataType: 'string',
-            uiControl: 'select',
-            isSensitive: false,
-            isRequired: false,
-            isEditable: true,
-            options: [
-              { label: '成本优先', value: 'cost' },
-              { label: '均衡推荐', value: 'balanced' },
-              { label: '长上下文原文优先', value: 'long_context_raw_first' },
-            ],
-            validation: {
-              enum: ['cost', 'balanced', 'long_context_raw_first'],
+            value: 'balanced',
+            rawValueExists: true,
+            isMasked: false,
+            schema: {
+              key: 'AGENT_CONTEXT_COMPRESSION_PROFILE',
+              title: 'Context Compression Profile',
+              category: 'agent',
+              dataType: 'string',
+              uiControl: 'select',
+              isSensitive: false,
+              isRequired: false,
+              isEditable: true,
+              options: [
+                { label: '成本优先', value: 'cost' },
+                { label: '均衡推荐', value: 'balanced' },
+                { label: '长上下文原文优先', value: 'long_context_raw_first' },
+              ],
+              validation: {
+                enum: ['cost', 'balanced', 'long_context_raw_first'],
+              },
+              displayOrder: 72,
             },
-            displayOrder: 72,
-          },
-        }}
-        value="balanced"
-        onChange={onChange}
-      />
+          }}
+          value="balanced"
+          onChange={onChange}
+        />
+      </UiLanguageProvider>
     );
+    localStorage.removeItem(UI_LANGUAGE_STORAGE_KEY);
 
-    expect(screen.getByLabelText('上下文压缩策略')).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: '成本优先' })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: '均衡推荐' })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: '长上下文原文优先' })).toBeInTheDocument();
+    expect(screen.getByLabelText(title)).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: cost })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: balanced })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: rawFirst })).toBeInTheDocument();
   });
 
   it('renders blank-value preset guidance for context compression numeric fields', () => {

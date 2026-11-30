@@ -1,7 +1,7 @@
 import type { UiLanguage } from '../i18n/uiText';
+import { resolveActiveUiLanguage } from './format';
 import { type LocalizableSkill, resolveMessageSkillLabels } from '../locales/strategyText';
 import type { Message } from '../stores/agentChatStore';
-import { getRuntimeInitialLanguage } from './uiLanguage';
 
 export const MAX_CHAT_NOTIFICATION_CHARS = 50_000;
 
@@ -50,7 +50,7 @@ export function formatSessionAsMarkdown(
   language?: UiLanguage,
   options?: ChatMarkdownFormatOptions,
 ): string {
-  const resolvedLanguage = language ?? getRuntimeInitialLanguage();
+  const resolvedLanguage = resolveActiveUiLanguage(language);
   const text = CHAT_EXPORT_TEXT[resolvedLanguage];
   const compact = Boolean(options?.compact);
   const omitSkillLabels = Boolean(options?.omitSkillLabels);
@@ -103,7 +103,7 @@ export function formatSessionForNotification(
   language?: UiLanguage,
   skills?: ReadonlyArray<LocalizableSkill>,
 ): string {
-  const resolvedLanguage = language ?? getRuntimeInitialLanguage();
+  const resolvedLanguage = resolveActiveUiLanguage(language);
   const full = formatSessionAsMarkdown(messages, resolvedLanguage, { skills });
   if (full.length <= MAX_CHAT_NOTIFICATION_CHARS || resolvedLanguage !== 'en') {
     return full;
@@ -128,7 +128,7 @@ export function downloadSession(
   language?: UiLanguage,
   skills?: ReadonlyArray<LocalizableSkill>,
 ): void {
-  const resolvedLanguage = language ?? getRuntimeInitialLanguage();
+  const resolvedLanguage = resolveActiveUiLanguage(language);
   const content = formatSessionAsMarkdown(messages, resolvedLanguage, { skills });
   const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
   const now = new Date();

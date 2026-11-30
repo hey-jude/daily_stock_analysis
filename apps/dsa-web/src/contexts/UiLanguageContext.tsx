@@ -1,6 +1,7 @@
 import type React from 'react';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { formatUiText, UI_TEXT, type UiLanguage, type UiLanguagePreference, type UiTextKey, type UiTextParams } from '../i18n/uiText';
+import { registerActiveTabUiLanguage, resolveActiveUiLanguage, unregisterActiveTabUiLanguage } from '../utils/format';
 import { getRuntimeInitialLanguage, getUiLanguageStorage, persistUiLanguage } from '../utils/uiLanguage';
 
 type UiLanguageContextValue = {
@@ -25,17 +26,36 @@ export const UiLanguageProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [uiLanguage, setLanguageState] = useState<UiLanguagePreference>(getRuntimeInitialLanguage);
   // Existing bilingual features share the English dictionary in Korean UI.
   const language: UiLanguage = uiLanguage === 'ko' ? 'en' : uiLanguage;
+  const [providerId] = useState(() => Symbol('UiLanguageProvider'));
+  const previousDocumentLangRef = useRef<string | null>(null);
+
+  registerActiveTabUiLanguage(providerId, language);
 
   const setLanguage = useCallback((nextLanguage: UiLanguagePreference) => {
+    registerActiveTabUiLanguage(providerId, nextLanguage === 'ko' ? 'en' : nextLanguage);
     setLanguageState(nextLanguage);
     persistUiLanguage(getUiLanguageStorage(), nextLanguage);
-  }, []);
+  }, [providerId]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (typeof document === 'undefined') {
+      return () => unregisterActiveTabUiLanguage(providerId);
+    }
+    previousDocumentLangRef.current = document.documentElement.lang;
+    return () => {
+      unregisterActiveTabUiLanguage(providerId);
+      if (previousDocumentLangRef.current !== null) {
+        document.documentElement.lang = previousDocumentLangRef.current;
+      }
+    };
+  }, [providerId]);
+
+  useLayoutEffect(() => {
+    registerActiveTabUiLanguage(providerId, language);
     if (typeof document !== 'undefined') {
       document.documentElement.lang = uiLanguage === 'zh' ? 'zh-CN' : uiLanguage;
     }
-  }, [uiLanguage]);
+  }, [language, providerId, uiLanguage]);
 
   const useKoreanCopy = uiLanguage === 'ko';
   const chineseOnly = useCallback((chinese: string, korean: string) => (
@@ -60,4 +80,10 @@ export const UiLanguageProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 // eslint-disable-next-line react-refresh/only-export-components -- useUiLanguage is a hook, co-located for context access
 export function useUiLanguage(): UiLanguageContextValue {
   return useContext(UiLanguageContext) ?? fallbackContext;
+}
+
+// eslint-disable-next-line react-refresh/only-export-components -- useActiveUiLanguage is a hook, co-located for context access
+export function useActiveUiLanguage(): UiLanguage {
+  const context = useContext(UiLanguageContext);
+  return context ? context.language : resolveActiveUiLanguage();
 }

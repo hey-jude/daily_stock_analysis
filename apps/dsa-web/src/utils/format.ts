@@ -37,7 +37,7 @@ export function resolveActiveUiLanguage(language?: UiLanguage): UiLanguage {
     try {
       const stored = normalizeUiLanguage(storage.getItem(UI_LANGUAGE_STORAGE_KEY));
       if (stored) {
-        return stored;
+        return stored === 'ko' ? 'en' : stored;
       }
     } catch {
       // Ignore storage read failures and fall through to default language.

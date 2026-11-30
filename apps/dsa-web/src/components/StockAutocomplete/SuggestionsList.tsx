@@ -47,8 +47,8 @@ const MARKET_BADGE_CONFIG = {
   BSE: { labels: { zh: '北交所', en: 'BSE' }, labelKo: '베이징거래소', className: 'border-orange-500/25 bg-orange-500/10 text-orange-500' },
 } as const;
 function MarketBadge({ market, language, koreanUi }: { market: string; language: UiLanguage; koreanUi: boolean }) {
+  if (!Object.hasOwn(MARKET_BADGE_CONFIG, market)) throw new Error(`Unsupported market in stock suggestion: ${market}`);
   const config = MARKET_BADGE_CONFIG[market as keyof typeof MARKET_BADGE_CONFIG];
-  if (!config) throw new Error(`Unsupported market in stock suggestion: ${market}`);
   return <Badge variant="default" size="sm" className={cn('min-w-[3rem] justify-center shadow-none', config.className)}>{koreanUi ? config.labelKo : config.labels[language]}</Badge>;
 }
 

@@ -1,4 +1,4 @@
-import type { SetupStatusCheck, SystemConfigCategory } from '../types/systemConfig';
+import type { SetupStatusCheck, SetupStatusResponse, SystemConfigCategory } from '../types/systemConfig';
 import type { UiLanguage, UiLanguagePreference } from '../i18n/uiText';
 
 const categoryTitleMap: Record<UiLanguage, Record<SystemConfigCategory, string>> = {
@@ -708,5 +708,22 @@ export function localizeSetupCheck(check: SetupStatusCheck, language: UiLanguage
     title: translateSetupCheckText(check.title),
     message: translateSetupCheckText(check.message),
     nextStep: check.nextStep ? translateSetupCheckText(check.nextStep) : check.nextStep,
+  };
+}
+
+/** Select API-provided English setup text, falling back to the original text. */
+export function localizeSetupStatus(
+  status: SetupStatusResponse | null,
+  language: UiLanguagePreference,
+): SetupStatusResponse | null {
+  if (!status || language !== 'en') return status;
+  return {
+    ...status,
+    checks: status.checks.map((check) => ({
+      ...check,
+      title: check.titleEn || check.title,
+      message: check.messageEn || check.message,
+      nextStep: check.nextStep ? check.nextStepEn || check.nextStep : check.nextStep,
+    })),
   };
 }

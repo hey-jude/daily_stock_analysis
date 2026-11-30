@@ -757,6 +757,7 @@ const SettingsPage: React.FC = () => {
     configVersion,
     maskToken,
     llmModelProviders,
+    llmYamlActive,
   } = useSystemConfig();
 
   const currentChangedItems = getChangedItems();
@@ -1623,6 +1624,7 @@ const SettingsPage: React.FC = () => {
                   configVersion={configVersion}
                   maskToken={maskToken}
                   modelProviderPrefixes={llmModelProviders}
+                  llmYamlActive={llmYamlActive}
                   onDraftItemsChange={handleLlmChannelDraftItemsChange}
                   onSaved={async (updatedItems) => {
                     setLlmChannelDraftItems([]);

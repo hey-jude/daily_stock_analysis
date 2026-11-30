@@ -39,7 +39,7 @@ from src.services.run_diagnostics import record_provider_run, record_provider_ru
 from src.services.stock_list_parser import AnalysisTarget, ParseStatus, parse_analysis_target
 from .fundamental_adapter import AkshareFundamentalAdapter
 from .yfinance_fundamental_adapter import YfinanceFundamentalAdapter
-from .realtime_types import CircuitBreaker
+from .realtime_types import CircuitBreaker, RealtimeSource
 
 # 配置日志
 logger = logging.getLogger(__name__)
@@ -678,6 +678,8 @@ class DataFetcherManager:
         "FutuFetcher": {"hk", "cn", "us"},
         "FinnhubFetcher": {"us"},
         "AlphaVantageFetcher": {"us"},
+        # 韩国实时行情补充源，不提供日线行情
+        "TossinvestFetcher": set(),
     }
     _daily_source_health = CircuitBreaker(failure_threshold=3, cooldown_seconds=300.0)
     _CN_INDEX_DAILY_SOURCE_ORDER = (
@@ -1999,6 +2001,19 @@ class DataFetcherManager:
         else:
             logger.debug("[data source init] skip unconfigured AlphaVantageFetcher")
 
+        if getattr(config, "tossinvest_enabled", False):
+            from .tossinvest_fetcher import TossinvestFetcher
+
+            tossinvest = TossinvestFetcher(
+                (getattr(config, "tossinvest_cli_path", None) or "").strip() or None
+            )
+            if tossinvest.is_available_for_request():
+                optional_fetchers.append(tossinvest)  # 한국 주식 실시간 시세 보조
+            else:
+                logger.info("[데이터 소스 초기화] tossctl을 찾을 수 없어 TossinvestFetcher를 건너뜁니다")
+        else:
+            logger.debug("[데이터 소스 초기화] TOSSINVEST_ENABLED가 꺼져 있어 TossinvestFetcher를 건너뜁니다")
+
         # 初始化数据源列表
         self._ensure_concurrency_guards()
         with self._fetchers_lock:
@@ -2525,6 +2540,7 @@ class DataFetcherManager:
             "LongbridgeFetcher": "longbridge",
             "FutuFetcher": "futu",
             "YfinanceFetcher": "yfinance",
+            "TossinvestFetcher": "tossinvest",
             "AkshareFetcher": "akshare",
             "FinnhubFetcher": "finnhub",
             "AlphaVantageFetcher": "alphavantage",
@@ -2641,6 +2657,10 @@ class DataFetcherManager:
         if is_jp or is_kr or is_tw or is_au:
             market_label = "AU" if is_au else "JP" if is_jp else "KR" if is_kr else "TW"
             quote = self._try_fetcher_quote(stock_code, "YfinanceFetcher", **target_kwargs)
+            if is_kr:
+                live = self._try_fetcher_quote(stock_code, "TossinvestFetcher", **target_kwargs)
+                if live is not None:
+                    quote = live if quote is None else self._apply_live_price(live, quote)
             if quote is not None:
                 logger.info(f"[realtime quote] {market_label} {stock_code} fetched (source: YfinanceFetcher)")
                 return self._enrich_realtime_quote(
@@ -2780,6 +2800,10 @@ class DataFetcherManager:
                 if log_final_failure:
                     logger.info("[realtime quote] HK %s no available data source", stock_code)
                 return None
+            if is_us and not is_us_index:
+                live = self._try_fetcher_quote(stock_code, "TossinvestFetcher", **target_kwargs)
+                if live is not None:
+                    primary_quote = live if primary_quote is None else self._apply_live_price(live, primary_quote)
             # US index quotes are YFinance-only. Longbridge accepts index-like
             # symbols syntactically, but does not provide the index quote
             # contract used by this manager, so it must not be used as either
@@ -3148,6 +3172,24 @@ class DataFetcherManager:
             )
             logger.debug(f"[realtime quote] {stock_code} {fetcher_name} fetch failed: {e}")
         return None
+
+    @staticmethod
+    def _apply_live_price(live_quote, base_quote):
+        """Use *live_quote*'s price on *base_quote* and derive change from its prev close."""
+        base_quote.price = live_quote.price
+        base_quote.source = live_quote.source
+        base_quote.provider_timestamp = None
+        base_quote.quote_date = None
+        base_quote.is_stale = None
+        base_quote.stale_seconds = None
+        if not base_quote.name and live_quote.name:
+            base_quote.name = live_quote.name
+        if not base_quote.currency and live_quote.currency:
+            base_quote.currency = live_quote.currency
+        if base_quote.pre_close:
+            base_quote.change_amount = live_quote.price - base_quote.pre_close
+            base_quote.change_pct = base_quote.change_amount / base_quote.pre_close * 100
+        return base_quote
 
     def _supplement_quote(self, stock_code: str, primary_quote, fetcher_name: str, **kw):
         """Supplement *primary_quote* with data from *fetcher_name*.

@@ -795,8 +795,8 @@ _REPORT_LABELS: Dict[str, Dict[str, str]] = {
         "net_profit_label": "지배주주 순이익",
         "operating_cash_flow_label": "영업 현금흐름",
         "roe_label": "ROE",
-        "revenue_yoy_label": "매출 전년比",
-        "net_profit_yoy_label": "순이익 전년比",
+        "revenue_yoy_label": "매출 전년 대비",
+        "net_profit_yoy_label": "순이익 전년 대비",
         "gross_margin_label": "매출총이익률",
         "shareholder_return_heading": "주주 환원",
         "ttm_cash_dividend_label": "최근 12개월 주당 현금배당(세전)",
@@ -1661,3 +1661,11 @@ def format_chat_failure_message(error: Any, language: Optional[str]) -> str:
     else:
         detail = _localize_chat_failure_detail(str(error), normalized)
     return _CHAT_FAILURE_TEMPLATES[normalized].format(detail=detail)
+def localize_report_markdown(markdown: str, language: str) -> str:
+    """Normalize known legacy units and strategy wording in Korean reports."""
+    if language != "ko":
+        return markdown
+    markdown = re.sub(r"(?<=\d)[ \t]*(万股|亿股|股)(?=[ \t]*\|)", lambda m: {
+        "万股": "만 주", "亿股": "억 주", "股": "주",
+    }[m[1]], markdown)
+    return markdown.replace("缩量 눌림목", "거래량 감소가 동반된 눌림목")

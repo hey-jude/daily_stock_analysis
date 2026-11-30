@@ -35,6 +35,7 @@ from src.report_language import (
     localize_strategy_synthesis_summary,
     localize_trend_prediction,
     normalize_report_language,
+    localize_report_markdown,
     normalize_strategy_synthesis_payload,
     strategy_invalid_opinion_count,
 )
@@ -508,7 +509,7 @@ def render(
             autoescape=select_autoescape(default=False),
         )
         template = env.get_template(template_name)
-        return template.render(**context)
+        return localize_report_markdown(template.render(**context), report_language)
     except Exception as e:
         logger.warning("Report render failed for %s: %s", template_name, e)
         return None

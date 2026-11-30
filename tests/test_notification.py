@@ -1784,6 +1784,37 @@ class TestNotificationServiceReportGeneration(unittest.TestCase):
         self.assertNotIn("| 板块 | 类型 | 板块表现 | 板块涨跌幅 |", out)
 
     @mock.patch("src.notification.get_config")
+    def test_korean_markdown_localizes_legacy_volume_and_financial_currency(self, mock_get_config):
+        mock_get_config.return_value = _make_config(report_renderer_enabled=False)
+        service = NotificationService()
+        result = AnalysisResult(
+            code="005930.KS", name="삼성전자", sentiment_score=72,
+            trend_prediction="상승", operation_advice="관망",
+            analysis_summary="缩量 눌림목",
+            dashboard={"core_conclusion": {"one_sentence": "缩量 눌림목"}},
+        )
+        result.report_language = "ko"
+        result.market_snapshot = {"volume": "1949.78 万股"}
+        result.fundamental_context = self._make_fundamental_context()
+        earnings = result.fundamental_context["earnings"]["data"]
+        earnings["financial_report"]["currency"] = "KRW"
+        earnings["dividend"]["currency"] = "USD"
+
+        for report in (service.generate_dashboard_report([result]),
+                       service.generate_single_stock_report(result)):
+            self.assertIn("1949.78만 주", report)
+            self.assertIn("12360.00 억 원", report)
+            self.assertIn("30.8760 달러", report)
+            self.assertIn("매출 전년 대비", report)
+            self.assertIn("거래량 감소가 동반된 눌림목", report)
+        self.assertEqual(result.market_snapshot["volume"], "1949.78 万股")
+        del earnings["financial_report"]["currency"]
+        del earnings["dividend"]["currency"]
+        report = service.generate_single_stock_report(result)
+        self.assertIn("12360.00 억 (통화 미확인)", report)
+        self.assertIn("30.8760 (통화 미확인)", report)
+
+    @mock.patch("src.notification.get_config")
     def test_related_boards_uses_concept_rankings_for_concept_boards(
         self, mock_get_config: mock.MagicMock
     ):

@@ -189,6 +189,21 @@ class PipelineMarketPhaseContextTestCase(unittest.TestCase):
             current_time=frozen_time,
         )
 
+    def test_process_single_stock_logs_korean_advice_without_mutating_result(self):
+        pipeline = StockAnalysisPipeline.__new__(StockAnalysisPipeline)
+        pipeline.query_id = None
+        pipeline._emit_progress = MagicMock()
+        pipeline._resolve_resume_target_date = MagicMock(return_value=date(2026, 3, 26))
+        pipeline.fetch_and_save_stock_data = MagicMock(return_value=(True, None))
+        result = SimpleNamespace(success=True, operation_advice="观望", sentiment_score=48)
+        pipeline.analyze_stock = MagicMock(return_value=result)
+
+        with self.assertLogs("src.core.pipeline", level="INFO") as logs:
+            pipeline.process_single_stock("TSLA", report_type=ReportType.SIMPLE)
+
+        self.assertTrue(any("[TSLA] 분석 완료: 관망, 점수 48" in line for line in logs.output))
+        self.assertEqual(result.operation_advice, "观望")
+
     def test_legacy_analysis_artifacts_helper_maps_full_pipeline_fields(self):
         pipeline = _make_pipeline(agent_mode=False, save_context_snapshot=True)
         pipeline.query_source = "api"

@@ -2,8 +2,8 @@
 # MA5/MA10으로 눌리는 동안 거래량이 감소한 뒤 가격이 반등합니다.
 
 name: shrink_pullback
-display_name: 거래량 감소 눌림목
-description: 거래량 감소와 함께 이동평균선 지지선까지 눌리는 신호를 탐지해 추세 지속을 위한 이상적인 진입 시점을 찾습니다.
+display_name: 缩量回踩
+description: 检测缩量回踩均线支撑信号，趋势延续的理想入场点。
 category: trend
 core_rules: [1, 2, 4]
 required_tools:

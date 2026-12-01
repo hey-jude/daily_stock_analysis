@@ -1,8 +1,8 @@
 # Turtle Donchian Trend Following Strategy
 
 name: turtle_donchian
-display_name: 터틀 돈치안 추세
-description: 고전 터틀 매매 규칙에 따라 20일 돈치안 고점 돌파 시 진입하고, 10일 저점 또는 2배 ATR 기준으로 동적 손절하며 변동성에 따라 포지션을 조절합니다.
+display_name: 海龟唐奇安趋势
+description: 经典海龟交易法则，以20日唐奇安高点突破入场、10日低点或2倍ATR动态止损并按波动率控制仓位。
 category: quant
 core_rules: [2, 4, 7]
 required_tools:

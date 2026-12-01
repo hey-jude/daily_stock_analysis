@@ -2,8 +2,8 @@
 # 장기간 하락 후 가격이 안정되고 거래량이 급증하는 잠재적 반전 신호입니다.
 
 name: bottom_volume
-display_name: 바닥 거래량 급증
-description: 장기 하락 후 바닥권에서 나타나는 거래량 급증 신호와 잠재적 추세 반전을 탐지합니다.
+display_name: 底部放量
+description: 检测长期下跌后底部放量信号，潜在趋势反转信号。
 category: reversal
 core_rules: [2, 5]
 required_tools:

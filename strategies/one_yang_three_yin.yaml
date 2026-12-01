@@ -2,8 +2,8 @@
 # 캔들 패턴: 양봉 → 작은 음봉 3개 → 양봉. 횡보 종료 신호입니다.
 
 name: one_yang_three_yin
-display_name: 양봉 하나가 음봉 셋을 감싸는 패턴
-description: 양봉 하나가 음봉 세 개를 감싸는 캔들 조정 패턴을 탐지해 추세 지속 진입 신호를 찾습니다.
+display_name: 一阳夹三阴
+description: 检测一阳夹三阴K线整理形态，趋势延续入场信号。
 category: pattern
 core_rules: [2, 4]
 required_tools:

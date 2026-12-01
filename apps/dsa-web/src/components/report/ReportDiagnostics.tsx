@@ -1,10 +1,8 @@
-import type React from 'react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Activity, Check, ChevronDown, Copy, TriangleAlert, Workflow } from 'lucide-react';
 import { useUiLanguage } from '../../contexts/UiLanguageContext';
 import { localizeRunFlowCopy } from '../run-flow/utils';
 import { historyApi } from '../../api/history';
-import { copyTextToClipboard } from '../../utils/clipboard';
 import { formatUiText, UI_TEXT } from '../../i18n/uiText';
 import type {
   ReportLanguage,
@@ -13,6 +11,7 @@ import type {
   RunDiagnosticStatus,
   RunDiagnosticSummary,
 } from '../../types/analysis';
+import { copyTextToClipboard } from '../../utils/clipboard';
 import { normalizeReportLanguage } from '../../utils/reportLanguage';
 import { Badge, Button, Card, StatusDot } from '../common';
 
@@ -116,13 +115,13 @@ const TEXT = {
     trigger: '트리거',
     overall: {
       normal: '정상',
-      degraded: '일부 대체 처리',
+      degraded: '부분 강등',
       failed: '실패',
       unknown: '알 수 없음',
     },
     component: {
       ok: '정상',
-      degraded: '실패 후 대체 처리',
+      degraded: '최근 실패 후 강등',
       failed: '실패',
       unknown: '알 수 없음',
       not_configured: '미설정',
@@ -174,10 +173,11 @@ export const ReportDiagnostics: React.FC<ReportDiagnosticsProps> = ({
   language = 'zh',
   onOpenRunFlow,
 }) => {
-  const { uiLanguage } = useUiLanguage();
-  const reportLanguage = uiLanguage === 'ko' ? 'ko' : normalizeReportLanguage(language);
-  const localizeDiagnosticText = (value: string) => localizeRunFlowCopy(value, reportLanguage);
+  const reportLanguage = normalizeReportLanguage(language);
   const text = TEXT[reportLanguage];
+  const { uiLanguage } = useUiLanguage();
+  const copyLanguage = language === 'ko' ? 'ko' : uiLanguage;
+  const localizeDiagnosticText = (value: string) => localizeRunFlowCopy(value, copyLanguage);
   const runFlowText = UI_TEXT[reportLanguage === 'ko' ? 'en' : reportLanguage];
   const [fetchState, setFetchState] = useState<{
     recordId?: number;
@@ -225,12 +225,6 @@ export const ReportDiagnostics: React.FC<ReportDiagnosticsProps> = ({
       active = false;
     };
   }, [recordId, summary]);
-
-  useEffect(() => () => {
-    if (resetCopiedTimerRef.current !== null) {
-      window.clearTimeout(resetCopiedTimerRef.current);
-    }
-  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -356,11 +350,13 @@ export const ReportDiagnostics: React.FC<ReportDiagnosticsProps> = ({
       }
     }
   };
-
   const copyStatus = copyState.key === copyIdentity ? copyState.status : 'idle';
-  const copyButtonLabel = copyStatus === 'copied'
-    ? text.copied
-    : copyStatus === 'failed' ? text.copyFailed : text.copy;
+  const copyButtonLabel =
+    copyStatus === 'copied'
+      ? text.copied
+      : copyStatus === 'failed'
+        ? text.copyFailed
+        : text.copy;
 
   return (
     <Card variant="bordered" padding="none" className="home-panel-card text-left">
@@ -441,7 +437,13 @@ export const ReportDiagnostics: React.FC<ReportDiagnosticsProps> = ({
                 aria-label={copyButtonLabel}
                 className={`shrink-0 ${copyStatus === 'failed' ? 'text-danger' : ''}`}
               >
-                {copyStatus === 'copied' ? <Check className="h-3.5 w-3.5" /> : copyStatus === 'failed' ? <TriangleAlert className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {copyStatus === 'copied' ? (
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : copyStatus === 'failed' ? (
+                  <TriangleAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
                 {copyButtonLabel}
               </Button>
             </div>

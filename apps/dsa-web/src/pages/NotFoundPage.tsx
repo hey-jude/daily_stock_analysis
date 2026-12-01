@@ -1,16 +1,16 @@
-import { useUiLanguage } from '../contexts/UiLanguageContext';
 import type React from 'react';
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useUiLanguage } from '../contexts/UiLanguageContext';
 
 const NotFoundPage: React.FC = () => {
-  const { chineseOnly } = useUiLanguage();
+  const { t } = useUiLanguage();
   const navigate = useNavigate();
 
   // Set page title
   useEffect(() => {
-    document.title = chineseOnly("页面未找到 - DSA", "페이지를 찾을 수 없음 - DSA");
-  }, [chineseOnly]);
+    document.title = t('notFound.pageTitle');
+  }, [t]);
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center text-center px-4">
@@ -26,8 +26,8 @@ const NotFoundPage: React.FC = () => {
         </span>
       </div>
 
-      <h1 className="text-2xl font-bold text-foreground mb-2">{chineseOnly("页面未找到", "페이지를 찾을 수 없습니다")}</h1>
-      <p className="text-muted-text mb-8">{chineseOnly("抱歉，您访问的页面不存在或已被移动", "페이지가 없거나 주소가 변경되었습니다.")}</p>
+      <h1 className="text-2xl font-bold text-foreground mb-2">{t('notFound.title')}</h1>
+      <p className="text-muted-text mb-8">{t('notFound.description')}</p>
 
       <button 
         type="button"
@@ -37,7 +37,7 @@ const NotFoundPage: React.FC = () => {
         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
         </svg>
-        {chineseOnly("返回首页", "홈으로 돌아가기")}
+        {t('notFound.backHome')}
       </button>
     </div>
   );

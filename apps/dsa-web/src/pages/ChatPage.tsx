@@ -49,22 +49,40 @@ import {
 // Quick question examples shown on empty state
 type ActiveStockContext = Pick<ChatFollowUpContext, 'stock_code' | 'stock_name'>;
 
-// Quick questions are sent verbatim as the chat message. The server confirms
-// the target stock from Chinese operation words in that text, so they are not
-// translated with the UI language.
-const QUICK_QUESTIONS: Array<{
+// Keep each locale's examples and stock identities within its matching market.
+type QuickQuestion = {
   label: string;
-  koreanLabel: string;
   skill: string;
-  stockContext?: ActiveStockContext;
-}> = [
-  { label: '用缠论分析茅台', koreanLabel: '찬 이론으로 구이저우마오타이 분석', skill: 'chan_theory', stockContext: { stock_code: '600519', stock_name: '贵州茅台' } },
-  { label: '波浪理论看宁德时代', koreanLabel: '엘리엇 파동으로 CATL 분석', skill: 'wave_theory', stockContext: { stock_code: '300750', stock_name: '宁德时代' } },
-  { label: '分析比亚迪趋势', koreanLabel: 'BYD 추세 분석', skill: 'bull_trend', stockContext: { stock_code: '002594', stock_name: '比亚迪' } },
-  { label: '用箱体震荡分析 A 股中芯国际 688981', koreanLabel: '박스권 전략으로 SMIC(688981) 분석', skill: 'box_oscillation', stockContext: { stock_code: '688981', stock_name: '中芯国际' } },
-  { label: '分析腾讯 hk00700', koreanLabel: '텐센트(hk00700) 분석', skill: 'bull_trend', stockContext: { stock_code: 'HK00700', stock_name: '腾讯控股' } },
-  { label: '用情绪周期分析东方财富', koreanLabel: '시장 심리 주기로 이스트머니 분석', skill: 'emotion_cycle', stockContext: { stock_code: '300059', stock_name: '东方财富' } },
-];
+  koreanLabel?: string;
+  stockContext: ActiveStockContext;
+};
+const QUICK_QUESTIONS: Record<'ko' | 'en' | 'zh', QuickQuestion[]> = {
+  ko: [
+    { label: '추세 구조 분석으로 삼성전자(005930) 살펴보기', koreanLabel: '추세 구조 분석으로 삼성전자(005930) 살펴보기', skill: 'chan_theory', stockContext: { stock_code: '005930.KS', stock_name: '삼성전자' } },
+    { label: '파동 이론으로 SK하이닉스(000660) 분석하기', koreanLabel: '파동 이론으로 SK하이닉스(000660) 분석하기', skill: 'wave_theory', stockContext: { stock_code: '000660.KS', stock_name: 'SK하이닉스' } },
+    { label: '현대차(005380) 주가 추세 분석하기', koreanLabel: '현대차(005380) 주가 추세 분석하기', skill: 'bull_trend', stockContext: { stock_code: '005380.KS', stock_name: '현대차' } },
+    { label: '박스권 관점으로 NAVER(035420) 분석하기', koreanLabel: '박스권 관점으로 NAVER(035420) 분석하기', skill: 'box_oscillation', stockContext: { stock_code: '035420.KS', stock_name: 'NAVER' } },
+    { label: 'KB금융(105560) 추세 분석하기', koreanLabel: 'KB금융(105560) 추세 분석하기', skill: 'bull_trend', stockContext: { stock_code: '105560.KS', stock_name: 'KB금융' } },
+    { label: '시장 심리 주기로 에코프로(086520) 분석하기', koreanLabel: '시장 심리 주기로 에코프로(086520) 분석하기', skill: 'emotion_cycle', stockContext: { stock_code: '086520.KQ', stock_name: '에코프로' } },
+  ],
+  en: [
+    { label: 'Analyze Apple (AAPL) with structural trend analysis', skill: 'chan_theory', stockContext: { stock_code: 'AAPL', stock_name: 'Apple' } },
+    { label: 'Analyze NVIDIA (NVDA) with Elliott Wave theory', skill: 'wave_theory', stockContext: { stock_code: 'NVDA', stock_name: 'NVIDIA' } },
+    { label: 'Analyze Microsoft (MSFT)’s stock trend', skill: 'bull_trend', stockContext: { stock_code: 'MSFT', stock_name: 'Microsoft' } },
+    { label: 'Analyze Tesla (TSLA) using a trading range', skill: 'box_oscillation', stockContext: { stock_code: 'TSLA', stock_name: 'Tesla' } },
+    { label: 'Analyze Amazon (AMZN)’s stock trend', skill: 'bull_trend', stockContext: { stock_code: 'AMZN', stock_name: 'Amazon' } },
+    { label: 'Analyze Alphabet (GOOGL) using the market sentiment cycle', skill: 'emotion_cycle', stockContext: { stock_code: 'GOOGL', stock_name: 'Alphabet' } },
+  ],
+  zh: [
+    { label: '用缠论分析茅台', skill: 'chan_theory', stockContext: { stock_code: '600519', stock_name: '贵州茅台' } },
+    { label: '波浪理论看宁德时代', skill: 'wave_theory', stockContext: { stock_code: '300750', stock_name: '宁德时代' } },
+    { label: '分析比亚迪趋势', skill: 'bull_trend', stockContext: { stock_code: '002594', stock_name: '比亚迪' } },
+    { label: '用箱体震荡分析 A 股中芯国际 688981', skill: 'box_oscillation', stockContext: { stock_code: '688981', stock_name: '中芯国际' } },
+    { label: '分析腾讯 hk00700', skill: 'bull_trend', stockContext: { stock_code: 'HK00700', stock_name: '腾讯控股' } },
+    { label: '用情绪周期分析东方财富', skill: 'emotion_cycle', stockContext: { stock_code: '300059', stock_name: '东方财富' } },
+  ],
+};
+
 
 const MAX_SELECTED_SKILLS = 3;
 const CONTEXT_COMPRESSION_CONFIG_KEY = 'AGENT_CONTEXT_COMPRESSION_ENABLED';
@@ -192,12 +210,12 @@ const ChatPage: React.FC = () => {
   const text = getReportText(uiLanguage);
 
   const getMessageSkillLabel = useCallback((msg: Message): string => {
-    const localizedNames = resolveMessageSkillLabels(msg, language, skills);
-    if (uiLanguage === 'ko') {
-      const names = localizedNames.length ? localizedNames : getLocalizedMessageSkillLabel(msg, uiLanguage).split('、');
-      return names.map((name) => localizeChatStrategyName(name, uiLanguage)).join(', ');
-    }
-    return localizedNames.length ? localizedNames.join(language === 'en' ? ', ' : '、') : getLocalizedMessageSkillLabel(msg, language);
+    const baseLanguage = uiLanguage === 'ko' ? 'zh' : language;
+    const localizedNames = resolveMessageSkillLabels(msg, baseLanguage, skills)
+      .map((name) => localizeChatStrategyName(name, uiLanguage));
+    return localizedNames.length
+      ? localizedNames.join(uiLanguage === 'ko' || language === 'en' ? ', ' : '、')
+      : getLocalizedMessageSkillLabel(msg, uiLanguage);
   }, [language, skills, uiLanguage]);
 
   // Cleanup timers on unmount
@@ -509,7 +527,8 @@ const ChatPage: React.FC = () => {
   );
 
   const availableSkillIds = new Set(skills.map((skill) => skill.id));
-  const quickQuestions = QUICK_QUESTIONS.filter((question) => availableSkillIds.size === 0 || availableSkillIds.has(question.skill));
+  const quickQuestions = QUICK_QUESTIONS[uiLanguage]
+    .filter((question) => availableSkillIds.size === 0 || availableSkillIds.has(question.skill));
   const selectedSkillIdSet = new Set(selectedSkillIds);
   const skillLimitReached = selectedSkillIds.length >= MAX_SELECTED_SKILLS;
   const agentConfirmedUnavailable = Boolean(agentStatus && !agentStatus.available);
@@ -529,7 +548,7 @@ const ChatPage: React.FC = () => {
     : null;
 
   const localizedSkills = useMemo(
-    () => skills.map((skill) => language === 'en' && uiLanguage === 'ko'
+    () => skills.map((skill) => uiLanguage === 'ko'
       ? localizeChatStrategy(skill, uiLanguage)
       : localizeSkill(skill, language)),
     [language, skills, uiLanguage],
@@ -701,7 +720,9 @@ const ChatPage: React.FC = () => {
       // Only report/shortcut hints accompany this request. Ordinary follow-ups
       // rely on the server's accepted state, not a replay or a client-selected fact.
       const contextForSend = overrideStockContext ?? followUpContextRef.current ?? undefined;
-      const responseLanguage = uiLanguage === 'ko' ? 'ko' : language;
+      const requestContext = uiLanguage === 'ko'
+        ? { ...contextForSend, report_language: 'ko' }
+        : contextForSend;
 
       const payload = {
         message: msgText,
@@ -709,13 +730,11 @@ const ChatPage: React.FC = () => {
         ...(requestedSkillIds !== null
           ? { skills: normalizeSelectedSkillIds(requestedSkillIds) }
           : {}),
-        context: uiLanguage === 'ko'
-          ? { ...contextForSend, report_language: responseLanguage }
-          : contextForSend,
+        context: requestContext ?? undefined,
       };
       await startStream(payload, {
         skillNames: usedSkillNames,
-        skillName: usedSkillNames.join('、'),
+        skillName: usedSkillNames.join(uiLanguage === 'ko' ? ', ' : '、'),
         onAccepted: () => {
           followUpHydrationTokenRef.current += 1;
           followUpContextRef.current = null;
@@ -726,7 +745,7 @@ const ChatPage: React.FC = () => {
         },
       });
     },
-    [agentAvailable, agentStatus, getSkillNames, input, language, loading, normalizeSelectedSkillIds, requestScrollToBottom, selectedSkillIds, sessionId, sessionSelectedSkillIds, startStream, t, uiLanguage],
+    [agentAvailable, agentStatus, getSkillNames, input, loading, normalizeSelectedSkillIds, requestScrollToBottom, selectedSkillIds, sessionId, sessionSelectedSkillIds, startStream, t, uiLanguage],
   );
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -736,7 +755,7 @@ const ChatPage: React.FC = () => {
     }
   };
 
-  const handleQuickQuestion = (q: (typeof QUICK_QUESTIONS)[0]) => {
+  const handleQuickQuestion = (q: QuickQuestion) => {
     setSelectedSkillIds([q.skill]);
     handleSend(q.label, [q.skill], q.stockContext);
   };
@@ -850,24 +869,26 @@ const ChatPage: React.FC = () => {
     URL.revokeObjectURL(url);
   }, [getMessageSkillLabel, t]);
 
+  const progressText = (value: string): string => localizeChatProgress(value, uiLanguage);
+
   const getCurrentStage = (steps: ProgressStep[]): string => {
     if (steps.length === 0) return t('chat.stageConnecting');
     const last = steps[steps.length - 1];
-    if (last.type === 'thinking') return localizeChatProgress(last.message || t('chat.stageThinking'), uiLanguage);
+    if (last.type === 'thinking') return last.message ? progressText(last.message) : t('chat.stageThinking');
     if (last.type === 'tool_start')
-      return `${last.display_name || last.tool}...`;
+      return `${progressText(last.display_name || last.tool || '')}...`;
     if (last.type === 'tool_done')
-      return t('chat.stageToolDone', { tool: last.display_name || last.tool || '' });
+      return t('chat.stageToolDone', { tool: progressText(last.display_name || last.tool || '') });
     if (last.type === 'stage_start')
       return localizeChatProgress(last.message || `Starting ${last.stage || 'stage'}...`, uiLanguage);
     if (last.type === 'stage_done')
-      return getStageDoneLabel(last);
+      return progressText(getStageDoneLabel(last));
     if (last.type === 'pipeline_timeout')
       return localizeChatProgress(last.message || `${last.stage || 'pipeline'} timed out`, uiLanguage);
     if (last.type === 'pipeline_budget_skipped')
-      return getPipelineBudgetSkippedLabel(last);
+      return progressText(getPipelineBudgetSkippedLabel(last));
     if (last.type === 'generating')
-      return localizeChatProgress(last.message || t('chat.stageGenerating'), uiLanguage);
+      return last.message ? progressText(last.message) : t('chat.stageGenerating');
     return t('common.processing');
   };
 
@@ -917,15 +938,15 @@ const ChatPage: React.FC = () => {
         let iconClass = 'chat-progress-dot-muted';
         let text = '';
         if (step.type === 'thinking') {
-          text = localizeChatProgress(step.message || t('chat.thinkingStep', { step: step.step ?? '' }), uiLanguage);
+          text = step.message ? progressText(step.message) : t('chat.thinkingStep', { step: step.step ?? '' });
           statusClass = 'chat-progress-item-thinking';
           iconClass = 'chat-progress-dot-thinking';
         } else if (step.type === 'tool_start') {
-          text = `${localizeChatProgress(step.display_name || step.tool || '', uiLanguage)}...`;
+          text = `${progressText(step.display_name || step.tool || '')}...`;
           statusClass = 'chat-progress-item-tool';
           iconClass = 'chat-progress-dot-tool';
         } else if (step.type === 'tool_done') {
-          text = `${localizeChatProgress(step.display_name || step.tool || '', uiLanguage)} (${step.duration}s)`;
+          text = `${progressText(step.display_name || step.tool || '')} (${step.duration}s)`;
           statusClass = step.success ? 'chat-progress-item-success' : 'chat-progress-item-danger';
           iconClass = step.success ? 'chat-progress-dot-success' : 'chat-progress-dot-danger';
         } else if (step.type === 'stage_start') {
@@ -934,7 +955,7 @@ const ChatPage: React.FC = () => {
           iconClass = 'chat-progress-dot-thinking';
         } else if (step.type === 'stage_done') {
           const isSuccess = isStageDoneSuccessful(step.status);
-          text = getStageDoneLabel(step);
+          text = progressText(getStageDoneLabel(step));
           statusClass = isSuccess ? 'chat-progress-item-success' : 'chat-progress-item-danger';
           iconClass = isSuccess ? 'chat-progress-dot-success' : 'chat-progress-dot-danger';
         } else if (step.type === 'pipeline_timeout') {
@@ -942,11 +963,11 @@ const ChatPage: React.FC = () => {
           statusClass = 'chat-progress-item-danger';
           iconClass = 'chat-progress-dot-danger';
         } else if (step.type === 'pipeline_budget_skipped') {
-          text = getPipelineBudgetSkippedLabel(step);
+          text = progressText(getPipelineBudgetSkippedLabel(step));
           statusClass = 'chat-progress-item-muted';
           iconClass = 'chat-progress-dot-muted';
         } else if (step.type === 'generating') {
-          text = localizeChatProgress(step.message || t('chat.generatingAnalysis'), uiLanguage);
+          text = step.message ? progressText(step.message) : t('chat.generatingAnalysis');
           statusClass = 'chat-progress-item-generating';
           iconClass = 'chat-progress-dot-generating';
         } else {
@@ -1284,7 +1305,9 @@ const ChatPage: React.FC = () => {
               <div className="flex h-full items-center justify-center">
                 <EmptyState
                   title={t('chat.startTitle')}
-                  description={t('chat.emptyDescriptionDefault')}
+                  description={uiLanguage === 'ko'
+                    ? '예: “삼성전자(005930) 분석” 또는 “삼성전자 지금 매수해도 될까?”라고 입력하면 AI가 실시간 데이터를 활용해 투자 판단 보고서를 작성합니다.'
+                    : t('chat.emptyDescriptionDefault')}
                   className="max-w-2xl border-dashed bg-card/55"
                   icon={(
                     <svg
@@ -1310,7 +1333,7 @@ const ChatPage: React.FC = () => {
                           disabled={!agentAvailable}
                           className="quick-question-btn disabled:cursor-not-allowed disabled:opacity-60"
                         >
-                          {uiLanguage === 'ko' ? q.koreanLabel : q.label}
+                           {uiLanguage === 'ko' ? q.koreanLabel || q.label : q.label}
                         </button>
                       ))}
                     </div>
@@ -1373,10 +1396,10 @@ const ChatPage: React.FC = () => {
                       const copyStatus = copyStatusByMessage[msg.id];
                       const copyLabel =
                         copyStatus === 'copied'
-                          ? text.copied
+                          ? (uiLanguage === 'ko' ? '복사됨' : text.copied)
                           : copyStatus === 'failed'
-                            ? text.copyFailed
-                            : text.copy;
+                            ? (uiLanguage === 'ko' ? '복사 실패' : text.copyFailed)
+                            : (uiLanguage === 'ko' ? '복사' : text.copy);
                       return (
                       <div className="relative">
                         <div className="chat-message-actions">
@@ -1398,7 +1421,7 @@ const ChatPage: React.FC = () => {
                           </button>
                         </div>
                         <div className="chat-prose pr-20 sm:pr-24">
-                          <Markdown remarkPlugins={[remarkGfm]}>
+                          <Markdown remarkPlugins={[[remarkGfm, { singleTilde: false }]]}>
                             {msg.content}
                           </Markdown>
                         </div>

@@ -75,7 +75,10 @@ vi.mock('../../hooks/useTaskStream', () => ({
 let stockIndexItems: Array<{
   canonicalCode: string;
   displayCode: string;
+  nameZh?: string;
+  nameEn?: string;
   aliases?: string[];
+  market?: string;
   assetType: string;
 }> = [];
 let stockIndexLoading = false;
@@ -669,6 +672,59 @@ describe('HomePage', () => {
     expect(await screen.findByLabelText('今日已分析')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '仅未分析' })).toBeDisabled();
     expect(analysisApi.analyzeAsync).not.toHaveBeenCalled();
+  });
+
+  it('shows Korean registry names for Korean stocks in the watchlist even when reports contain Chinese names', async () => {
+    window.localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'ko');
+    stockIndexItems = [{
+      canonicalCode: '005930.KS',
+      displayCode: '005930',
+      nameZh: '三星电子',
+      aliases: ['삼성전자'],
+      market: 'KR',
+      assetType: 'stock',
+    }, {
+      canonicalCode: '000660.KS',
+      displayCode: '000660',
+      nameZh: 'SK海力士',
+      aliases: ['SK하이닉스'],
+      market: 'KR',
+      assetType: 'stock',
+    }];
+    vi.mocked(systemConfigApi.getWatchlist).mockResolvedValue(['005930', '000660']);
+    vi.mocked(historyApi.getStockBarList).mockResolvedValue({
+      total: 2,
+      items: [
+        {
+          id: 12,
+          stockCode: '005930',
+          stockName: '三星电子',
+          reportType: 'detailed',
+          analysisCount: 1,
+        },
+        {
+          id: 13,
+          stockCode: '000660',
+          stockName: 'SK海力士',
+          reportType: 'detailed',
+          analysisCount: 1,
+        },
+      ],
+    });
+
+    render(
+      <UiLanguageProvider>
+        <MemoryRouter>
+          <HomePage />
+        </MemoryRouter>
+      </UiLanguageProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Watchlist' }));
+
+    expect(await screen.findByText('삼성전자')).toBeInTheDocument();
+    expect(screen.getByText('SK하이닉스')).toBeInTheDocument();
+    expect(screen.queryByText('三星电子')).not.toBeInTheDocument();
+    expect(screen.queryByText('SK海力士')).not.toBeInTheDocument();
   });
 
   it('opens the latest report when clicking a watchlist row and marks it selected', async () => {
@@ -3333,6 +3389,46 @@ describe('HomePage', () => {
     expect(screen.getByText('正在抓取最新行情')).toBeInTheDocument();
   });
 
+  it('shows Korean registry names for Korean stocks in Analysis tasks', async () => {
+    window.localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'ko');
+    stockIndexItems = [{
+      canonicalCode: '005930.KS',
+      displayCode: '005930',
+      nameZh: '三星电子',
+      aliases: ['삼성전자'],
+      market: 'KR',
+      assetType: 'stock',
+    }];
+    const activeTask = {
+      taskId: 'task-kr-stock',
+      stockCode: '005930.KS',
+      stockName: '三星电子',
+      status: 'processing' as const,
+      progress: 45,
+      message: '获取实时行情',
+      reportType: 'detailed',
+      createdAt: '2026-03-18T08:00:00Z',
+    };
+    useStockPoolStore.setState({ activeTasks: [activeTask] });
+    vi.mocked(analysisApi.getTasks).mockResolvedValue({
+      total: 1,
+      pending: 0,
+      processing: 1,
+      tasks: [activeTask],
+    });
+
+    render(
+      <UiLanguageProvider>
+        <MemoryRouter>
+          <HomePage />
+        </MemoryRouter>
+      </UiLanguageProvider>,
+    );
+
+    expect(await screen.findByText('삼성전자')).toBeInTheDocument();
+    expect(screen.queryByText('三星电子')).not.toBeInTheDocument();
+  });
+
   it('excludes watchlist rows with active tasks from pending batch submissions', async () => {
     const activeTask = {
       taskId: 'task-600519',
@@ -3506,11 +3602,11 @@ describe('HomePage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Strategy' }));
     expect(screen.getByRole('menuitemradio', { name: /^Default/ })).toBeInTheDocument();
     expect(screen.getByRole('menuitemradio', { name: /^Custom rule/ })).toBeInTheDocument();
-    const option = screen.getByRole('menuitemradio', { name: /^이동평균 골든크로스/ });
-    expect(option).toHaveTextContent('거래량을 바탕으로 추세 전환');
+    const option = screen.getByRole('menuitemradio', { name: /^이동평균선 상향 교차/ });
+    expect(option).toHaveTextContent('단기 이동평균선이 장기 이동평균선을 상향 돌파');
     expect(screen.queryByText('均线金叉')).not.toBeInTheDocument();
     fireEvent.click(option);
-    expect(screen.getByRole('button', { name: '이동평균 골든크로스' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '이동평균선 상향 교차' })).toBeInTheDocument();
   });
 
   it('supports keyboard navigation in the strategy menu', async () => {

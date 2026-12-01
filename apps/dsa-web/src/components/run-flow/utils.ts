@@ -279,7 +279,16 @@ const runFlowContextLabelsKo = new Map([
   ['抓取失败', '조회 실패'],
 ]);
 
+const runFlowEdgeLabelEn = new Map([
+  ['降级', 'Fallback'],
+  ['重试', 'Retry'],
+  ['生成', 'Generate'],
+  ['保存', 'Save'],
+  ['通知', 'Notify'],
+]);
+
 export function localizeRunFlowCopy(value: string, preference: UiLanguagePreference): string {
+  if (preference === 'en') return runFlowEdgeLabelEn.get(value) ?? value;
   if (preference !== 'ko') return value;
 
   return runFlowContextLabelsKo.get(value) ?? localizeTaskCopy(value, preference).replace(runFlowCopyPattern, (match, records?: string) => {

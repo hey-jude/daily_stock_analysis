@@ -1,16 +1,111 @@
-import { useUiLanguage } from '../../contexts/UiLanguageContext';
 import type React from 'react';
 import { Activity } from 'lucide-react';
 import { Badge, Card, EmptyState, Loading } from '../common';
+import { useUiLanguage } from '../../contexts/UiLanguageContext';
+import type { UiLanguagePreference } from '../../i18n/uiText';
 import type { AlertTriggerItem } from '../../types/alerts';
 import { formatDateTime } from '../../utils/format';
 import { getMarketPhaseSummaryLabel } from '../../utils/marketPhase';
 
-const statusLabel: Record<string, string> = {
-  triggered: '已触发',
-  skipped: '已跳过',
-  degraded: '降级',
-  failed: '失败',
+const TEXT: Record<UiLanguagePreference, {
+  title: string;
+  subtitle: string;
+  loading: string;
+  emptyTitle: string;
+  emptyDescription: string;
+  qualityPrefix: string;
+  limitationSeparator: string;
+  phasePrefix: RegExp;
+  headers: {
+    status: string;
+    phaseQuality: string;
+    target: string;
+    observed: string;
+    threshold: string;
+    dataSource: string;
+    dataTime: string;
+    reason: string;
+  };
+  statusLabels: Record<string, string>;
+}> = {
+  zh: {
+    title: '触发历史',
+    subtitle: '评估记录',
+    loading: '正在加载触发历史',
+    emptyTitle: '暂无触发历史',
+    emptyDescription: '后台评估会记录 triggered、skipped、degraded 和 failed 状态；正常未触发不会写入历史。',
+    qualityPrefix: '质量：',
+    limitationSeparator: '；',
+    phasePrefix: /^市场阶段[:：]\s*/,
+    headers: {
+      status: '状态',
+      phaseQuality: '阶段 / 质量',
+      target: '目标',
+      observed: '观察值',
+      threshold: '阈值',
+      dataSource: '数据源',
+      dataTime: '数据时间',
+      reason: '原因',
+    },
+    statusLabels: {
+      triggered: '已触发',
+      skipped: '已跳过',
+      degraded: '降级',
+      failed: '失败',
+    },
+  },
+  en: {
+    title: 'Trigger history',
+    subtitle: 'Evaluation records',
+    loading: 'Loading trigger history',
+    emptyTitle: 'No trigger history yet',
+    emptyDescription: 'Background evaluations record triggered, skipped, degraded, and failed statuses; normal non-triggered checks are not written to history.',
+    qualityPrefix: 'Quality: ',
+    limitationSeparator: '; ',
+    phasePrefix: /^Market phase:\s*/i,
+    headers: {
+      status: 'Status',
+      phaseQuality: 'Phase / Quality',
+      target: 'Target',
+      observed: 'Observed',
+      threshold: 'Threshold',
+      dataSource: 'Data source',
+      dataTime: 'Data time',
+      reason: 'Reason',
+    },
+    statusLabels: {
+      triggered: 'Triggered',
+      skipped: 'Skipped',
+      degraded: 'Degraded',
+      failed: 'Failed',
+    },
+  },
+  ko: {
+    title: '알림 발생 기록',
+    subtitle: '평가 기록',
+    loading: '알림 발생 기록 불러오는 중',
+    emptyTitle: '알림 발생 기록 없음',
+    emptyDescription: '백그라운드 평가는 발생, 건너뜀, 제한 실행, 실패 상태를 기록합니다. 조건이 정상적으로 평가됐으나 충족되지 않은 경우는 기록하지 않습니다.',
+    qualityPrefix: '품질: ',
+    limitationSeparator: ', ',
+    phasePrefix: /^시장 단계:\s*/,
+    headers: {
+      status: '상태',
+      phaseQuality: '단계 / 품질',
+      target: '대상',
+      observed: '관측값',
+      threshold: '기준값',
+      dataSource: '데이터 소스',
+      dataTime: '데이터 시각',
+      reason: '사유',
+    },
+    statusLabels: {
+      triggered: '발생',
+      skipped: '건너뜀',
+      degraded: '제한 실행',
+      failed: '실패',
+    },
+  },
 };
 
 function statusVariant(status: string): 'success' | 'warning' | 'danger' | 'default' {
@@ -25,8 +120,9 @@ function formatNullable(value?: string | number | null): string {
   return String(value);
 }
 
-function renderPhaseQuality(trigger: AlertTriggerItem, qualityLabel: string): React.ReactNode {
-  const phase = getMarketPhaseSummaryLabel(trigger.marketPhaseSummary, 'zh');
+function renderPhaseQuality(trigger: AlertTriggerItem, language: UiLanguagePreference): React.ReactNode {
+  const text = TEXT[language];
+  const phase = getMarketPhaseSummaryLabel(trigger.marketPhaseSummary, language);
   const quality = trigger.analysisContextPackOverview?.dataQuality?.level;
   const limitations = trigger.analysisContextPackOverview?.dataQuality?.limitations?.slice(0, 2) ?? [];
   if (!phase && !quality && limitations.length === 0) {
@@ -34,10 +130,10 @@ function renderPhaseQuality(trigger: AlertTriggerItem, qualityLabel: string): Re
   }
   return (
     <div className="space-y-1">
-      {phase ? <Badge variant="default">{phase.replace('市场阶段: ', '').replace('市场阶段：', '')}</Badge> : null}
-      {quality ? <div className="text-xs text-secondary-text">{qualityLabel}{quality}</div> : null}
+      {phase ? <Badge variant="default">{phase.replace(text.phasePrefix, '')}</Badge> : null}
+      {quality ? <div className="text-xs text-secondary-text">{text.qualityPrefix}{quality}</div> : null}
       {limitations.length ? (
-        <div className="max-w-[180px] text-xs text-muted-text">{limitations.join('；')}</div>
+        <div className="max-w-[180px] text-xs text-muted-text">{limitations.join(text.limitationSeparator)}</div>
       ) : null}
     </div>
   );
@@ -49,15 +145,17 @@ interface AlertTriggerHistoryProps {
 }
 
 export const AlertTriggerHistory: React.FC<AlertTriggerHistoryProps> = ({ triggers, isLoading = false }) => {
-  const { chineseOnly } = useUiLanguage();
+  const { language, uiLanguage } = useUiLanguage();
+  const text = TEXT[uiLanguage];
+
   return (
-    <Card title={chineseOnly("触发历史", "알림 발생 기록")} subtitle={chineseOnly("评估记录", "평가 기록")} variant="bordered" padding="md">
-      {isLoading ? <Loading label={chineseOnly("正在加载触发历史", "알림 발생 기록 불러오는 중")} /> : null}
+    <Card title={text.title} subtitle={text.subtitle} variant="bordered" padding="md">
+      {isLoading ? <Loading label={text.loading} /> : null}
       {!isLoading && triggers.length === 0 ? (
         <EmptyState
           icon={<Activity className="h-6 w-6" />}
-          title={chineseOnly("暂无触发历史", "알림 발생 기록 없음")}
-          description={chineseOnly("后台评估会记录 triggered、skipped、degraded 和 failed 状态；正常未触发不会写入历史。", "백그라운드 평가는 발생, 건너뜀, 제한 실행, 실패 상태를 기록합니다. 조건이 정상적으로 평가됐으나 충족되지 않은 경우는 기록하지 않습니다.")}
+          title={text.emptyTitle}
+          description={text.emptyDescription}
         />
       ) : null}
       {!isLoading && triggers.length > 0 ? (
@@ -65,14 +163,14 @@ export const AlertTriggerHistory: React.FC<AlertTriggerHistoryProps> = ({ trigge
           <table className="w-full min-w-[860px] text-left text-sm">
             <thead className="border-b border-border/60 text-xs uppercase text-muted-text">
               <tr>
-                <th className="px-3 py-2 font-medium">{chineseOnly("状态", "상태")}</th>
-                <th className="px-3 py-2 font-medium">{chineseOnly("阶段 / 质量", "단계 / 품질")}</th>
-                <th className="px-3 py-2 font-medium">{chineseOnly("目标", "대상")}</th>
-                <th className="px-3 py-2 font-medium">{chineseOnly("观察值", "관측값")}</th>
-                <th className="px-3 py-2 font-medium">{chineseOnly("阈值", "기준값")}</th>
-                <th className="px-3 py-2 font-medium">{chineseOnly("数据源", "데이터 소스")}</th>
-                <th className="px-3 py-2 font-medium">{chineseOnly("数据时间", "데이터 시각")}</th>
-                <th className="px-3 py-2 font-medium">{chineseOnly("原因", "사유")}</th>
+                <th className="px-3 py-2 font-medium">{text.headers.status}</th>
+                <th className="px-3 py-2 font-medium">{text.headers.phaseQuality}</th>
+                <th className="px-3 py-2 font-medium">{text.headers.target}</th>
+                <th className="px-3 py-2 font-medium">{text.headers.observed}</th>
+                <th className="px-3 py-2 font-medium">{text.headers.threshold}</th>
+                <th className="px-3 py-2 font-medium">{text.headers.dataSource}</th>
+                <th className="px-3 py-2 font-medium">{text.headers.dataTime}</th>
+                <th className="px-3 py-2 font-medium">{text.headers.reason}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/40">
@@ -80,20 +178,18 @@ export const AlertTriggerHistory: React.FC<AlertTriggerHistoryProps> = ({ trigge
                 <tr key={trigger.id} className="align-top">
                   <td className="px-3 py-3">
                     <Badge variant={statusVariant(trigger.status)}>
-                      {chineseOnly(
-                        statusLabel[trigger.status] ?? trigger.status,
-                        { triggered: '발생', skipped: '건너뜀', degraded: '제한 실행', failed: '실패' }[trigger.status]
-                          ?? trigger.status,
-                      )}
+                      {Object.hasOwn(text.statusLabels, trigger.status)
+                        ? text.statusLabels[trigger.status]
+                        : trigger.status}
                     </Badge>
                   </td>
-                  <td className="px-3 py-3">{renderPhaseQuality(trigger, chineseOnly("质量：", "품질: "))}</td>
+                  <td className="px-3 py-3">{renderPhaseQuality(trigger, uiLanguage)}</td>
                   <td className="px-3 py-3 font-mono text-secondary-text">{trigger.target}</td>
                   <td className="px-3 py-3 text-secondary-text">{formatNullable(trigger.observedValue)}</td>
                   <td className="px-3 py-3 text-secondary-text">{formatNullable(trigger.threshold)}</td>
                   <td className="px-3 py-3 text-secondary-text">{formatNullable(trigger.dataSource)}</td>
                   <td className="px-3 py-3 text-xs text-secondary-text">
-                    {formatDateTime(trigger.dataTimestamp ?? trigger.triggeredAt)}
+                    {formatDateTime(trigger.dataTimestamp ?? trigger.triggeredAt, language)}
                   </td>
                   <td className="px-3 py-3 text-secondary-text">
                     {trigger.reason || trigger.diagnostics || '--'}

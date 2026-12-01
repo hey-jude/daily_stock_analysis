@@ -531,6 +531,14 @@ describe('ChatPage', () => {
     expect(mockStartStream).not.toHaveBeenCalled();
   });
 
+  it('requires double tildes for strikethrough in chat messages', async () => {
+    mockStoreState.messages = [{ id: 'markdown', role: 'assistant', content: '~single~ and ~~double~~' }];
+    render(<UiLanguageProvider><MemoryRouter initialEntries={['/chat']}><ChatPage /></MemoryRouter></UiLanguageProvider>);
+
+    expect(await screen.findByText(/~single~/)).toBeInTheDocument();
+    expect(screen.getByText('double').tagName).toBe('DEL');
+  });
+
   it('renders authoritative object and manual conflict refresh in English', async () => {
     window.localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'en');
     mockStoreState.activeStockContext = { stock_code: '005930.KS', canonical_id: '005930.KS',
@@ -914,14 +922,14 @@ describe('ChatPage', () => {
     });
     render(<UiLanguageProvider><MemoryRouter><ChatPage /></MemoryRouter></UiLanguageProvider>);
 
-    const goldenCross = await screen.findByRole('checkbox', { name: '이동평균 골든크로스' });
-    expect(screen.getByText('찬 이론')).toBeInTheDocument();
+    const goldenCross = await screen.findByRole('checkbox', { name: '이동평균선 상향 교차' });
+    expect(screen.getByText('가격 구조 분석')).toBeInTheDocument();
     expect(goldenCross).toHaveAttribute('value', 'ma_golden_cross');
     expect(screen.getByRole('checkbox', { name: 'Default' })).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: '自定义策略' })).toBeInTheDocument();
 
     fireEvent.mouseEnter(goldenCross.closest('label')!);
-    expect(screen.getByText(/거래량을 바탕으로 추세 전환/)).toBeInTheDocument();
+    expect(screen.getByText(/단기 이동평균선이 장기 이동평균선을 상향 돌파/)).toBeInTheDocument();
   });
 
   it('keeps the restored session skills when the Skill catalog finishes loading', async () => {
@@ -1070,6 +1078,54 @@ describe('ChatPage', () => {
     });
   });
 
+  it('localizes empty-chat quick questions in Korean UI', async () => {
+    window.localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'ko');
+    mockGetSkills.mockResolvedValue({
+      skills: [
+        { id: 'chan_theory', name: '缠论', description: '结构分析' },
+        { id: 'wave_theory', name: '波浪理论', description: '波浪分析' },
+        { id: 'bull_trend', name: '趋势分析', description: '趋势分析' },
+        { id: 'box_oscillation', name: '箱体震荡', description: '区间分析' },
+        { id: 'emotion_cycle', name: '情绪周期', description: '情绪分析' },
+      ],
+      default_skill_id: 'bull_trend',
+    });
+
+    render(
+      <UiLanguageProvider>
+        <MemoryRouter initialEntries={['/chat']}>
+          <ChatPage />
+        </MemoryRouter>
+      </UiLanguageProvider>
+    );
+
+    expect(await screen.findByText(/삼성전자\(005930\).*실시간 데이터를 활용해/)).toBeInTheDocument();
+    for (const label of [
+      '추세 구조 분석으로 삼성전자(005930) 살펴보기',
+      '파동 이론으로 SK하이닉스(000660) 분석하기',
+      '현대차(005380) 주가 추세 분석하기',
+      '박스권 관점으로 NAVER(035420) 분석하기',
+      'KB금융(105560) 추세 분석하기',
+      '시장 심리 주기로 에코프로(086520) 분석하기',
+    ]) {
+      expect(await screen.findByRole('button', { name: label })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole('button', { name: '用缠论分析茅台' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '추세 구조 분석으로 삼성전자(005930) 살펴보기' }));
+    await waitFor(() => {
+      expect(mockStartStream).toHaveBeenCalledWith(
+        expect.objectContaining({
+          context: expect.objectContaining({
+            stock_code: '005930.KS',
+            stock_name: '삼성전자',
+          }),
+        }),
+        expect.any(Object),
+      );
+    });
+  });
+
   it('collapses the mobile skill picker by default and keeps selected skills when sending', async () => {
     mockGetSkills.mockResolvedValue({
       skills: [
@@ -1203,14 +1259,13 @@ describe('ChatPage', () => {
     expect(screen.queryByRole('checkbox', { name: '缠论' })).not.toBeInTheDocument();
     expect(screen.queryByText('通用分析')).not.toBeInTheDocument();
 
-    // Quick questions stay verbatim: the server confirms the target stock from
-    // the Chinese message text, so only the strategy label is translated.
-    fireEvent.click(screen.getByRole('button', { name: '用缠论分析茅台' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Analyze Apple (AAPL) with structural trend analysis' }));
 
     await waitFor(() => {
       expect(mockStartStream).toHaveBeenCalledWith(
         expect.objectContaining({
-          message: '用缠论分析茅台',
+          message: 'Analyze Apple (AAPL) with structural trend analysis',
+          context: { stock_code: 'AAPL', stock_name: 'Apple' },
           skills: ['chan_theory'],
         }),
         expect.objectContaining({

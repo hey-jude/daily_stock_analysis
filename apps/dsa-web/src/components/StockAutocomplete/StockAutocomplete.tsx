@@ -188,7 +188,7 @@ function StockAutocompleteInner({
     handleSelect(selected);
     closeSuggestions();
     onChange(selected.displayCode);
-    onSubmit(selected.canonicalCode, selected.nameZh, 'autocomplete', {
+    onSubmit(selected.canonicalCode, getDisplayName(selected), 'autocomplete', {
       market: selected.market,
       displayCode: selected.displayCode,
     });

@@ -794,7 +794,7 @@ const SchedulerSettingsCard: React.FC<SchedulerSettingsCardProps> = ({
 const SettingsPage: React.FC = () => {
   const { authEnabled, passwordChangeable } = useAuth();
   const location = useLocation();
-  const { language: uiLanguage, t } = useUiLanguage();
+  const { language: uiLanguage, uiLanguage: uiPreference, t } = useUiLanguage();
   const [envBackupActionError, setEnvBackupActionError] = useState<ParsedApiError | null>(null);
   const [envBackupActionSuccess, setEnvBackupActionSuccess] = useState<string>('');
   const [screeningActionError, setScreeningActionError] = useState<ParsedApiError | null>(null);
@@ -1700,7 +1700,7 @@ const SettingsPage: React.FC = () => {
             ) : null}
             {!trimmedSearchQuery && shouldShowFirstRunSetup ? (
               <FirstRunSetupCard
-                status={localizeSetupStatus(setupStatus, uiLanguage)}
+                status={localizeSetupStatus(setupStatus, uiPreference)}
                 isLoading={isRefreshingSetupStatus}
                 error={setupStatusError}
                 firstStockCode={firstSetupStockCode}

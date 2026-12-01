@@ -65,13 +65,6 @@ type StructuredMarketData = {
 const isMarketReviewPayload = (value: unknown): value is MarketReviewPayload =>
   Boolean(value && typeof value === 'object');
 
-const KOREAN_INDEX_NAMES = new Map([
-  ['标普500指数', 'S&P 500 지수'],
-  ['纳斯达克综合指数', '나스닥 종합지수'],
-  ['道琼斯工业指数', '다우존스 산업평균지수'],
-  ['VIX恐慌指数', 'VIX 변동성 지수'],
-]);
-
 const TOP_HEADING_PATTERN = /^\s*#\s+(.+?)\s*(?:\n+|$)/;
 const SECTION_HEADING_PATTERN = /^(#{2,3})\s+(.+?)\s*$/gm;
 
@@ -537,6 +530,13 @@ const MARKET_REVIEW_TEXT: Record<ReportLanguage, {
   },
 };
 
+const KOREAN_INDEX_NAMES: Record<string, string> = {
+  '标普500指数': 'S&P 500 지수',
+  '纳斯达克综合指数': '나스닥 종합지수',
+  '道琼斯工业指数': '다우존스 산업평균지수',
+  'VIX恐慌指数': 'VIX 변동성 지수',
+};
+
 const formatRankingChange = (value: unknown): string => {
   const numeric = typeof value === 'number' ? value : Number(String(value ?? '').replace(/%$/, ''));
   if (!Number.isFinite(numeric)) {
@@ -965,7 +965,9 @@ export const MarketReviewReportView: React.FC<MarketReviewReportViewProps> = ({
                           {marketData.indices.map((index) => (
                             <tr key={index.code || index.name}>
                               <td className="px-2 py-1.5">
-                                <div className="font-medium text-foreground">{normalizedReportLanguage === 'ko' ? KOREAN_INDEX_NAMES.get(index.name) ?? index.name : index.name}</div>
+                                <div className="font-medium text-foreground">
+                                  {normalizedReportLanguage === 'ko' ? KOREAN_INDEX_NAMES[index.name] ?? index.name : index.name}
+                                </div>
                                 {index.comment ? (
                                   <div className="mt-0.5 text-xs text-muted-text">{index.comment}</div>
                                 ) : null}

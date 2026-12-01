@@ -31,6 +31,7 @@ export type WatchlistAnalyzeMode = 'all' | 'pending';
 
 export interface HomeWatchlistRow {
   code: string;
+  stockName?: string;
   assetType?: AssetAwareAssetType;
   /**
    * Asset-aware identity key already resolved by HomePage from the stock index
@@ -254,7 +255,7 @@ const WatchlistRowItem: React.FC<{
   const isLatestDetailLoading = Boolean(row.isTodayStatusLoading);
   const isLatestDetailUnavailable = !isLatestDetailLoading && Boolean(row.isTodayStatusUnknown);
   const item = isLatestDetailLoading || isLatestDetailUnavailable ? undefined : row.latestItem;
-  const stockName = row.latestItem?.stockName || row.code;
+  const stockName = row.stockName || row.latestItem?.stockName || row.code;
   const canOpenDetail = typeof item?.id === 'number';
   const signals = buildWatchlistRowSignals({
     row,

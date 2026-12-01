@@ -90,20 +90,23 @@ type PortfolioSignalLookupResult = {
   error: string | null;
 };
 
-type PortfolioPageLanguage = 'zh' | 'en';
+type PortfolioPageLanguage = 'zh' | 'en' | 'ko';
 
 const PORTFOLIO_LIMITATION_LABELS: Record<string, Record<PortfolioPageLanguage, string>> = {
   realtime_quote_best_effort: {
     zh: '实时行情为尽力获取',
     en: 'Realtime quotes are best-effort',
+    ko: '실시간 시세는 가능한 범위에서 제공됩니다',
   },
   fx_and_cost_basis_partial: {
     zh: '汇率与成本基础为部分口径',
     en: 'FX and cost basis are partial',
+    ko: '환율과 원가 기준은 일부만 제공됩니다',
   },
   sector_and_risk_metrics_limited: {
     zh: '行业与风险指标覆盖有限',
     en: 'Sector and risk metrics are limited',
+    ko: '업종 및 위험 지표 범위가 제한적입니다',
   },
 };
 
@@ -187,6 +190,33 @@ const PORTFOLIO_RISK_DASHBOARD_TEXT = {
     positions: 'Positions',
     snapshotUnavailable: 'Portfolio snapshot unavailable',
     snapshotUnavailableDescription: 'Holdings and valuation are unknown. Refresh to try again.',
+  },
+  ko: {
+    title: '위험 및 익스포저 대시보드',
+    riskFlags: '위험 신호',
+    marketExposure: '시장 익스포저',
+    currencyExposure: '통화 익스포저',
+    noExposure: '익스포저 데이터 없음',
+    exposureUnavailable: '익스포저를 확인할 수 없음',
+    concentration: '종목 집중도',
+    sector: '업종 집중도',
+    drawdown: '낙폭',
+    stopLoss: '손절',
+    aiSignal: 'AI 신호',
+    priceQuality: '가격 품질',
+    active: '조치 필요',
+    stable: '정상',
+    unavailable: '확인할 수 없음',
+    maxDrawdown: '최대 낙폭',
+    topPosition: '상위 1개',
+    topSector: '상위 업종',
+    triggered: '발생',
+    near: '근접',
+    missingPrice: '가격 없음',
+    stalePrice: '오래된 가격',
+    positions: '보유 종목',
+    snapshotUnavailable: '포트폴리오 스냅샷을 사용할 수 없습니다',
+    snapshotUnavailableDescription: '보유 수량과 평가액을 확인할 수 없습니다. 새로고침 후 다시 시도하세요.',
   },
 } as const;
 
@@ -650,9 +680,10 @@ async function loadPortfolioSignalLookup(lookup: PortfolioSignalLookup): Promise
 }
 
 const PortfolioPage: React.FC = () => {
-  const { language, t } = useUiLanguage();
+  const { language, t, uiLanguage } = useUiLanguage();
   const text = PORTFOLIO_TEXT[language];
-  const riskDashboardText = PORTFOLIO_RISK_DASHBOARD_TEXT[language];
+  const portfolioLanguage: PortfolioPageLanguage = uiLanguage === 'ko' ? 'ko' : language;
+  const riskDashboardText = PORTFOLIO_RISK_DASHBOARD_TEXT[portfolioLanguage];
   const decisionActionLabels = useMemo(() => buildDecisionActionLabelMap(t), [t]);
 
   // Set page title
@@ -1828,8 +1859,8 @@ const PortfolioPage: React.FC = () => {
   );
   const snapshotQualityMessage = snapshot?.dataQuality === 'partial' && snapshot.limitations?.length
     ? snapshot.limitations
-      .map((limitation) => formatPortfolioLimitation(limitation, language))
-      .join(language === 'en' ? '; ' : '；')
+      .map((limitation) => formatPortfolioLimitation(limitation, portfolioLanguage))
+      .join(portfolioLanguage === 'en' ? '; ' : portfolioLanguage === 'ko' ? '; ' : '；')
     : null;
 
   return (

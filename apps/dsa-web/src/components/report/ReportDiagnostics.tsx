@@ -115,13 +115,13 @@ const TEXT = {
     trigger: '트리거',
     overall: {
       normal: '정상',
-      degraded: '부분 강등',
+      degraded: '일부 대체 처리',
       failed: '실패',
       unknown: '알 수 없음',
     },
     component: {
       ok: '정상',
-      degraded: '최근 실패 후 강등',
+      degraded: '실패 후 대체 처리',
       failed: '실패',
       unknown: '알 수 없음',
       not_configured: '미설정',
@@ -173,11 +173,10 @@ export const ReportDiagnostics: React.FC<ReportDiagnosticsProps> = ({
   language = 'zh',
   onOpenRunFlow,
 }) => {
-  const reportLanguage = normalizeReportLanguage(language);
-  const text = TEXT[reportLanguage];
   const { uiLanguage } = useUiLanguage();
-  const copyLanguage = language === 'ko' ? 'ko' : uiLanguage;
-  const localizeDiagnosticText = (value: string) => localizeRunFlowCopy(value, copyLanguage);
+  const reportLanguage = uiLanguage === 'ko' ? 'ko' : normalizeReportLanguage(language);
+  const localizeDiagnosticText = (value: string) => localizeRunFlowCopy(value, reportLanguage);
+  const text = TEXT[reportLanguage];
   const runFlowText = UI_TEXT[reportLanguage === 'ko' ? 'en' : reportLanguage];
   const [fetchState, setFetchState] = useState<{
     recordId?: number;

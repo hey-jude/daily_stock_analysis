@@ -14,15 +14,16 @@ import { localizeTaskCopy } from '../../utils/uiLanguage';
  */
 interface TaskItemProps {
   task: TaskInfo;
+  localizedStockName?: string;
   onOpenRunFlow?: (task: TaskInfo) => void;
 }
 
 /**
  * 单个任务项
  */
-const TaskItem: React.FC<TaskItemProps> = ({ task, onOpenRunFlow }) => {
+const TaskItem: React.FC<TaskItemProps> = ({ task, localizedStockName, onOpenRunFlow }) => {
   const { language, uiLanguage, t } = useUiLanguage();
-  const taskName = localizeTaskCopy(task.stockName || task.stockCode, uiLanguage);
+  const taskName = localizedStockName || localizeTaskCopy(task.stockName || task.stockCode, uiLanguage);
   const isPending = task.status === 'pending';
   const isProcessing = task.status === 'processing';
   const isCancelRequested = task.status === 'cancel_requested';
@@ -166,6 +167,8 @@ interface TaskPanelProps {
   className?: string;
   /** 打开运行流面板 */
   onOpenRunFlow?: (task: TaskInfo) => void;
+  /** UI-localized stock name override */
+  getLocalizedStockName?: (task: TaskInfo) => string | undefined;
   /** 是否折叠 */
   collapsed?: boolean;
   /** 折叠状态变化 */
@@ -182,6 +185,7 @@ export const TaskPanel: React.FC<TaskPanelProps> = ({
   title,
   className = '',
   onOpenRunFlow,
+  getLocalizedStockName,
   collapsed,
   onCollapsedChange,
 }) => {
@@ -294,7 +298,12 @@ export const TaskPanel: React.FC<TaskPanelProps> = ({
         <div id={contentId} className="max-h-64 overflow-y-auto border-t border-subtle p-2">
           <div className="space-y-2">
             {activeTasks.map((task) => (
-              <TaskItem key={task.taskId} task={task} onOpenRunFlow={onOpenRunFlow} />
+              <TaskItem
+                key={task.taskId}
+                task={task}
+                localizedStockName={getLocalizedStockName?.(task)}
+                onOpenRunFlow={onOpenRunFlow}
+              />
             ))}
           </div>
         </div>

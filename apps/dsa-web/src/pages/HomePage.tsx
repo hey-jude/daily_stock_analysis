@@ -577,7 +577,11 @@ const HomePage: React.FC = () => {
     if (uiLanguagePreference === 'ko') {
       for (const item of stockIndexItems) {
         const name = getKoreanStockName(item);
-        if (name) names.set(item.canonicalCode.toUpperCase(), name);
+        if (name) {
+          names.set(item.canonicalCode.toUpperCase(), name);
+          names.set(getStockCodeKey(item.canonicalCode, 'stock'), name);
+          names.set(getStockCodeKey(item.displayCode, 'stock'), name);
+        }
       }
     }
     return names;
@@ -586,6 +590,10 @@ const HomePage: React.FC = () => {
   const displayedReport = selectedReport && koreanReportName
     ? { ...selectedReport, meta: { ...selectedReport.meta, stockName: koreanReportName } }
     : selectedReport;
+  const getLocalizedTaskStockName = useCallback(
+    (task: TaskInfo) => koreanStockNames.get(getStockCodeKey(task.stockCode, task.assetType)),
+    [koreanStockNames],
+  );
 
   const reportLanguage = normalizeReportLanguage(selectedReport?.meta.reportLanguage);
   const liveMarketReviewLanguage = normalizeReportLanguage(marketReviewPayload?.language);
@@ -1478,6 +1486,7 @@ const HomePage: React.FC = () => {
         : latestItemCandidate;
       return {
         code,
+        stockName: uiLanguagePreference === 'ko' ? koreanStockNames.get(key) : undefined,
         assetType: identity.assetType,
         // Registry-derived canonical identity: lets the workspace match a
         // canonical selected report against an alias-form raw watchlist row
@@ -1497,12 +1506,14 @@ const HomePage: React.FC = () => {
     isLoadingStockBar,
     stockBarRefreshFailed,
     getWatchlistCodeIdentity,
+    koreanStockNames,
     stockBarItemByCode,
     todayDateKey,
     watchlistHistoryItemsByCode,
     watchlistHistoryLookupState,
     watchlistMissingHistorySignature,
     watchlistState.watchlistCodes,
+    uiLanguagePreference,
   ]);
 
   const watchlistAnalyzedTodayCount = useMemo(
@@ -1735,6 +1746,7 @@ const HomePage: React.FC = () => {
         <TaskPanel
           tasks={activeTasks}
           onOpenRunFlow={openTaskRunFlow}
+          getLocalizedStockName={getLocalizedTaskStockName}
           collapsed={isTaskPanelCollapsed}
           onCollapsedChange={handleTaskPanelCollapsedChange}
         />
@@ -1776,6 +1788,7 @@ const HomePage: React.FC = () => {
       handleHistoryItemClick,
       handleRefreshWatchlist,
       handleTaskPanelCollapsedChange,
+      getLocalizedTaskStockName,
       isBatchAnalyzingWatchlist,
       isLoadingTodayAnalysisItems,
       isStockIndexReady,

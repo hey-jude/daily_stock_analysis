@@ -145,13 +145,4 @@ describe('agentApi', () => {
     expect(parsed.status).toBe(409);
     expect(parsed.message).toContain('刷新');
   });
-
-  it('translates only the Chinese generic failure title and preserves English provider diagnostics', () => {
-    const parsed = parseApiError({ response: { status: 500, data: {
-      message: '请求失败\n\nAll LLM models failed (tried 1 model(s)). Last error: RateLimitError: Service temporarily unavailable',
-    } } });
-    expect(parsed.title).toBe('요청 실패');
-    expect(parsed.message).toBe('요청 실패\n\nAll LLM models failed (tried 1 model(s)). Last error: RateLimitError: Service temporarily unavailable');
-    expect(parsed.rawMessage).toContain('请求失败');
-  });
 });

@@ -12,8 +12,6 @@ import type {
 import { copyTextToClipboard } from '../../utils/clipboard';
 import { markdownToPlainText } from '../../utils/markdown';
 import { getReportText, normalizeReportLanguage } from '../../utils/reportLanguage';
-import { useUiLanguage } from '../../contexts/UiLanguageContext';
-import { localizeTaskCopy } from '../../utils/uiLanguage';
 import { Card } from '../common';
 import { Tooltip } from '../common/Tooltip';
 import { ReportMarkdownBody } from './ReportMarkdownBody';
@@ -451,7 +449,7 @@ const MARKET_REVIEW_TEXT: Record<ReportLanguage, {
     riskAndWatch: '리스크와 관찰',
     noRiskWatch: '관찰 포인트 없음',
     structuredMarketData: '구조화 시장 데이터',
-    noBreadthData: '데이터 없음',
+    noBreadthData: '시장 등락 종목 수와 거래대금 데이터 없음',
     advancers: '상승 종목 수',
     decliners: '하락 종목 수',
     limitUpDown: '상한가/하한가',
@@ -499,7 +497,6 @@ export const MarketReviewReportView: React.FC<MarketReviewReportViewProps> = ({
   className = '',
   onOpenRunFlow,
 }) => {
-  const { uiLanguage } = useUiLanguage();
   const normalizedReportLanguage = normalizeReportLanguage(reportLanguage);
   const text = getReportText(normalizedReportLanguage);
   const runFlowText = UI_TEXT[normalizedReportLanguage === 'ko' ? 'en' : normalizedReportLanguage];
@@ -519,8 +516,7 @@ export const MarketReviewReportView: React.FC<MarketReviewReportViewProps> = ({
   const error = loadError && loadError.recordId === recordId ? loadError.message : null;
   const hasStructuredContent = Boolean(marketReviewPayload?.sections?.length || marketReviewPayload?.markets);
   const isLoading = Boolean(recordId && !providedContent && !hasStructuredContent && loadedMarkdown?.recordId !== recordId && !error);
-  const originalTitle = marketReviewPayload?.rootTitle || marketReviewPayload?.title || meta?.stockName || 'Market Review';
-  const displayTitle = localizeTaskCopy(originalTitle, normalizedReportLanguage === 'ko' ? 'ko' : uiLanguage);
+  const displayTitle = marketReviewPayload?.rootTitle || marketReviewPayload?.title || meta?.stockName || 'Market Review';
   const structuredContent = useMemo(
     () => stripTopHeading(content, displayTitle),
     [content, displayTitle],
@@ -530,7 +526,7 @@ export const MarketReviewReportView: React.FC<MarketReviewReportViewProps> = ({
       const payloadSections = getPayloadSections(marketReviewPayload);
       return payloadSections.length > 0
         ? payloadSections
-    : splitMarketReviewSections(structuredContent, marketReviewText);
+        : splitMarketReviewSections(structuredContent, marketReviewText);
     },
     [marketReviewPayload, marketReviewText, structuredContent],
   );
@@ -847,21 +843,6 @@ export const MarketReviewReportView: React.FC<MarketReviewReportViewProps> = ({
                       ))}
                     </div>
                   );
-                })()}
-                {(() => {
-                  const insightSummary = marketData.summary;
-                  if (!insightSummary) return null;
-                  const chips = [
-                    { label: marketReviewText.temperature, value: insightSummary.temperature !== null && insightSummary.temperature !== undefined ? String(insightSummary.temperature) : null },
-                    { label: marketReviewText.marketStatus, value: insightSummary.marketStatus || null },
-                    { label: marketReviewText.positionAdvice, value: insightSummary.positionAdvice || null },
-                    { label: marketReviewText.coreConclusion, value: insightSummary.coreConclusion || null },
-                  ].filter((chip) => chip.value);
-                  return chips.length ? (
-                    <div className="grid grid-cols-2 gap-2 text-sm md:grid-cols-4">
-                      {chips.map((chip) => <div key={chip.label} className="rounded-lg border border-subtle px-3 py-2.5"><p className="label-uppercase">{chip.label}</p><p className="mt-0.5 break-words font-semibold leading-5 text-foreground">{chip.value}</p></div>)}
-                    </div>
-                  ) : null;
                 })()}
                 {marketData.breadth ? (
                   <div className="grid grid-cols-2 gap-2 text-sm md:grid-cols-4">

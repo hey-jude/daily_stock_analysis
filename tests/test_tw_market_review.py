@@ -245,7 +245,7 @@ def test_tw_recap_round_trip_through_history_context_and_notification(isolated_d
         )
         assert context is not None
         assert context.region == "tw"
-        assert "대만 (tw)" in format_daily_market_context_prompt_section(context.to_safe_dict(), report_language="zh")
+        assert "台股（tw）" in format_daily_market_context_prompt_section(context.to_safe_dict(), report_language="zh")
         assert "Taiwan (tw)" in format_daily_market_context_prompt_section(context.to_safe_dict(), report_language="en")
         assert service.get_context(region="cn", config=config, notifier=notifier, allow_generate=False) is None
 

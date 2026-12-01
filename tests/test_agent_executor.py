@@ -1295,7 +1295,7 @@ class TestAgentExecutor(unittest.TestCase):
             and message["content"].startswith("[系统提供的历史分析上下文")
         ]
         assert context_messages
-        assert "시장 환경 요약" in context_messages[0]
+        assert "大盘环境摘要" in context_messages[0]
         assert "大盘退潮" in context_messages[0]
         assert "market_review_payload" not in context_messages[0]
 
@@ -2161,9 +2161,9 @@ class TestBuildUserMessage(unittest.TestCase):
             },
         )
 
-        self.assertIn("시장 환경 요약", msg)
+        self.assertIn("大盘环境摘要", msg)
         self.assertIn("大盘退潮", msg)
-        self.assertLess(msg.index("시장 환경 요약"), msg.index("[系统已获取的实时行情]"))
+        self.assertLess(msg.index("大盘环境摘要"), msg.index("[系统已获取的实时行情]"))
         self.assertNotIn("market_review_payload", msg)
 
     def test_raw_daily_market_context_summary_is_not_injected_without_safe_context(self):

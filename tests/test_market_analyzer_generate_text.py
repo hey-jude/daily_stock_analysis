@@ -208,11 +208,22 @@ class TestAnalyzerGenerateText:
         assert zh_by_name["stock_name"]["text"] == "贵州茅台"
         assert zh_by_name["analysis_date"]["text"] == "2026-06-19"
         assert zh_by_name["market_phase"]["text"] == "## 市场阶段上下文"
-        assert zh_by_name["daily_market_context"]["text"] == "## 시장 환경 요약"
+        assert zh_by_name["daily_market_context"]["text"] == "## 大盘环境摘要"
         assert zh_by_name["analysis_context_pack"]["text"] == "pack summary"
         assert zh_by_name["quote"]["text"] == "## 📈 技术面数据"
         assert zh_by_name["news_context"]["text"] == "## 📰 舆情情报"
         assert {marker["message_role"] for marker in zh_markers} == {"user"}
+
+        ko_markers = _legacy_audit_marker_specs(
+            {"date": ""},
+            code="005930.KS",
+            stock_name="삼성전자",
+            report_language="ko",
+            news_context=None,
+            analysis_context_pack_summary=None,
+        )
+        ko_by_name = {marker["marker_name"]: marker for marker in ko_markers}
+        assert ko_by_name["daily_market_context"]["text"] == "## 시장 환경 요약"
 
         en_markers = _legacy_audit_marker_specs(
             {"date": ""},

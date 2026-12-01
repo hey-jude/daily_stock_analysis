@@ -307,7 +307,12 @@ def _legacy_audit_marker_specs(
     add("analysis_date", context.get("date"))
     add("market_phase", "## Market Phase Context" if report_language in ("en", "ko") else "## 市场阶段上下文")
 
-    add("daily_market_context", "## Daily Market Context" if report_language in ("en", "ko") else "## 大盘环境摘要")
+    daily_market_context_marker = {
+        "en": "## Daily Market Context",
+        "ko": "## 시장 환경 요약",
+        "zh": "## 大盘环境摘要",
+    }.get(report_language, "## 大盘环境摘要")
+    add("daily_market_context", daily_market_context_marker)
     add("cross_asset_context", "## Cross-Asset Context" if report_language in ("en", "ko") else "## 外围环境与跨资产")
     add("market_structure_context", "## Market Structure Context" if report_language in ("en", "ko") else "## 市场结构上下文")
     add("analysis_context_pack", analysis_context_pack_summary)

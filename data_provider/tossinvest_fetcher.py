@@ -88,12 +88,12 @@ class TossinvestFetcher(BaseFetcher):
                 check=False,
             )
         except (OSError, subprocess.SubprocessError) as exc:
-            logger.debug(f"[Tossinvest] {symbol} tossctl 실행 실패: {exc}")
+            logger.debug(f"[Tossinvest] {symbol} tossctl execution failed: {exc}")
             return None
 
         if result.returncode != 0:
             logger.debug(
-                f"[Tossinvest] {symbol} tossctl 종료 코드 {result.returncode}: "
+                f"[Tossinvest] {symbol} tossctl exit code {result.returncode}: "
                 f"{(result.stderr or '').strip()[:200]}"
             )
             return None
@@ -101,7 +101,7 @@ class TossinvestFetcher(BaseFetcher):
         try:
             data = json.loads(result.stdout)
         except (TypeError, ValueError) as exc:
-            logger.debug(f"[Tossinvest] {symbol} JSON 파싱 실패: {exc}")
+            logger.debug(f"[Tossinvest] {symbol} JSON parse failed: {exc}")
             return None
         return data if isinstance(data, dict) and data.get("last") is not None else None
 

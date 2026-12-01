@@ -43,6 +43,8 @@ from src.analyzer import (
 )
 from src.notification import NotificationService, NotificationChannel
 from src.schemas.decision_action import normalize_decision_action
+from src.data.stock_index_loader import get_korean_stock_search_names
+from src.data.stock_mapping import foreign_stock_english_aliases
 from src.report_language import (
     get_placeholder_text,
     get_unknown_text,
@@ -123,6 +125,25 @@ from bot.models import BotMessage
 
 
 logger = logging.getLogger(__name__)
+_HAN_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
+
+
+def _stock_log_name(stock_code: str, stock_name: Optional[str]) -> str:
+    """Choose an existing non-Han alias for logs without changing stock identity."""
+    name = str(stock_name or "").strip()
+    if not name:
+        return stock_code
+    if not _HAN_RE.search(name):
+        return name
+
+    candidates = (
+        *get_korean_stock_search_names(stock_code, name),
+        *foreign_stock_english_aliases(stock_code, name),
+    )
+    return next(
+        (candidate for candidate in candidates if candidate and not _HAN_RE.search(candidate)),
+        stock_code,
+    )
 
 
 class _DaemonThreadStockExecutor:
@@ -576,11 +597,13 @@ class StockAnalysisPipeline:
             Tuple[是否成功, 错误信息]
         """
         stock_name = code
+        log_stock_name = code
         try:
             if _is_current_stock_cancelled():
                 return False, "股票分析已取消"
             # 首先获取股票名称
             stock_name = self.fetcher_manager.get_stock_name(code, allow_realtime=False)
+            log_stock_name = _stock_log_name(code, stock_name)
             if _is_current_stock_cancelled():
                 return False, "股票分析已取消"
 
@@ -596,14 +619,14 @@ class StockAnalysisPipeline:
                     force_refresh = True
             if not force_refresh and self.db.has_today_data(code, target_date):
                 logger.info(
-                    f"{stock_name}({code}) {target_date} data already exists, skipping fetch (resume)"
+                    f"{log_stock_name}({code}) {target_date} data already exists, skipping fetch (resume)"
                 )
                 return True, None
 
             # 从数据源获取数据
             if _is_current_stock_cancelled():
                 return False, "股票分析已取消"
-            logger.info(f"{stock_name}({code}) fetching data from data sources...")
+            logger.info(f"{log_stock_name}({code}) fetching data from data sources...")
             df, source_name = self.fetcher_manager.get_daily_data(
                 code,
                 end_date=target_date.strftime("%Y-%m-%d"),
@@ -622,13 +645,13 @@ class StockAnalysisPipeline:
 
             # 保存到数据库
             saved_count = self.db.save_daily_data(df, code, source_name)
-            logger.info(f"{stock_name}({code}) data saved (source: {source_name}, added {saved_count} rows)")
+            logger.info(f"{log_stock_name}({code}) data saved (source: {source_name}, added {saved_count} rows)")
 
             return True, None
 
         except Exception as e:
             error_msg = f"获取/保存数据失败: {str(e)}"
-            logger.error(f"{stock_name}({code}) failed to fetch/save data: {e}")
+            logger.error(f"{log_stock_name}({code}) failed to fetch/save data: {e}")
             return False, error_msg
     
     def analyze_stock(
@@ -3988,8 +4011,11 @@ class StockAnalysisPipeline:
                 return None
             
             if result and result.success:
+                advice_for_log = localize_operation_advice(
+                    result.operation_advice, "en"
+                )
                 logger.info(
-                    f"[{code}] Analysis completed: {result.operation_advice}, "
+                    f"[{code}] Analysis completed: {advice_for_log}, "
                     f"score {result.sentiment_score}"
                 )
                 

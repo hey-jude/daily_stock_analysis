@@ -189,7 +189,7 @@ class PipelineMarketPhaseContextTestCase(unittest.TestCase):
             current_time=frozen_time,
         )
 
-    def test_process_single_stock_logs_korean_advice_without_mutating_result(self):
+    def test_process_single_stock_logs_english_advice_without_mutating_result(self):
         pipeline = StockAnalysisPipeline.__new__(StockAnalysisPipeline)
         pipeline.query_id = None
         pipeline._emit_progress = MagicMock()
@@ -201,7 +201,7 @@ class PipelineMarketPhaseContextTestCase(unittest.TestCase):
         with self.assertLogs("src.core.pipeline", level="INFO") as logs:
             pipeline.process_single_stock("TSLA", report_type=ReportType.SIMPLE)
 
-        self.assertTrue(any("[TSLA] 분석 완료: 관망, 점수 48" in line for line in logs.output))
+        self.assertTrue(any("[TSLA] Analysis completed: Watch, score 48" in line for line in logs.output))
         self.assertEqual(result.operation_advice, "观望")
 
     def test_legacy_analysis_artifacts_helper_maps_full_pipeline_fields(self):

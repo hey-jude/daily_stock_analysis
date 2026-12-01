@@ -436,11 +436,11 @@ class TestFullNameScan:
         assert [s.code for s in name_token.stocks] == ["600519"]
 
     def test_cross_market_same_name_carries_candidates(self):
-        # The Chinese HK name is no longer shared by the US listing.
+        # The retained Chinese US alias keeps cross-market ambiguity visible.
         tokens = _split_by_stock_entities("阿里巴巴")
         assert len(tokens) == 1
         assert tokens[0].tag == TAG_STOCK_NAME
-        assert {s.code for s in tokens[0].stocks} == {"HK09988"}
+        assert {s.code for s in tokens[0].stocks} == {"HK09988", "BABA"}
 
     def test_abbreviation_not_matched_here(self):
         # 一对一缩写（茅台）非全名，Step 1 不做匹配，交由 Step 6 承接

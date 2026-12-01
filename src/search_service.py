@@ -4357,7 +4357,11 @@ class SearchService:
             # 默认主查询：股票名称 + 核心关键词
             query = f"{stock_name} {stock_code} 股票 最新消息"
 
-        subject_label = f"{stock_name}({stock_code})" if stock_code else stock_name
+        display_name = (
+            get_korean_stock_search_names(stock_code, stock_name)[0]
+            if is_kr_suffix_symbol(stock_code) else stock_name
+        )
+        subject_label = f"{display_name}({stock_code})" if stock_code else display_name
         query_len = len(query)
         logger.info(
             (
@@ -4757,12 +4761,14 @@ class SearchService:
                 {
                     'name': 'latest_news',
                     'query': f"{names} {stock_code} 최신 뉴스 주요 사건",
+                    'desc': 'latest news',
                     'tavily_topic': 'news',
                     'strict_freshness': True,
                 },
                 {
                     'name': 'market_analysis',
                     'query': f"{names} 증권사 리포트 목표주가 투자의견",
+                    'desc': 'analyst research',
                     'tavily_topic': None,
                     'strict_freshness': False,
                 },
@@ -4772,6 +4778,7 @@ class SearchService:
                         f"{names} 지수 추이 추적 오차 순자산가치"
                         if is_index_etf else f"{names} 지분 매각 제재 위반 소송 악재"
                     ),
+                    'desc': 'risk check',
                     'tavily_topic': None if is_index_etf else 'news',
                     'strict_freshness': not is_index_etf,
                 },
@@ -4781,6 +4788,7 @@ class SearchService:
                         f"{names} {stock_code} 공시 지수 편입 편출"
                         if is_index_etf else f"{names} {stock_code} 주요 공시 DART KRX"
                     ),
+                    'desc': 'company announcements',
                     'tavily_topic': 'news',
                     'strict_freshness': True,
                 },
@@ -4790,6 +4798,7 @@ class SearchService:
                         f"{names} 지수 구성 종목 순자산가치 추적 성과"
                         if is_index_etf else f"{names} 실적 전망 매출 영업이익 순이익"
                     ),
+                    'desc': 'earnings outlook',
                     'tavily_topic': None,
                     'strict_freshness': False,
                 },
@@ -4799,6 +4808,7 @@ class SearchService:
                         f"{names} 지수 구성 종목 업종 비중"
                         if is_index_etf else f"{names} 업종 전망 경쟁사 시장점유율"
                     ),
+                    'desc': 'industry analysis',
                     'tavily_topic': None,
                     'strict_freshness': False,
                 },

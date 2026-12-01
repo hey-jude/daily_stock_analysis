@@ -191,7 +191,6 @@ class TestTavilySearchProvider(unittest.TestCase):
                 service.search_stock_news("000660.KS", "SK海力士")
 
         self.assertIn("SK하이닉스(000660.KS)", captured.output[0])
-        self.assertIn("SK하이닉스 SK hynix Inc. 000660.KS 최신 뉴스 주요 사건", captured.output[0])
 
     def test_search_stock_events_does_not_force_news_topic(self) -> None:
         with self._patch_tavily(

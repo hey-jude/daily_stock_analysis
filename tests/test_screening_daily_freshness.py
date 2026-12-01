@@ -102,6 +102,7 @@ def test_legacy_cache_retains_mtime_fallback(monkeypatch, tmp_path, created_at, 
 
 @pytest.mark.parametrize("system_timezone", ["Asia/Shanghai", "UTC", "America/New_York"])
 @pytest.mark.parametrize("now", ["2025-06-06T17:00:00+08:00", "2025-06-07T15:00:00+08:00"])
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="requires a switchable process timezone")
 def test_naive_created_at_migration_preserves_mtime_and_marks_quality_stale(
     monkeypatch, tmp_path, system_timezone, now,
 ):
@@ -127,6 +128,7 @@ def test_naive_created_at_migration_preserves_mtime_and_marks_quality_stale(
     ("2025-06-06T14:00:00+08:00", True),
     ("2025-06-06T16:00:00+08:00", False),
 ])
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="requires a switchable process timezone")
 def test_naive_cache_uses_mtime_regardless_of_reading_timezone(
     monkeypatch, tmp_path, system_timezone, acquired, expected_stale,
 ):
@@ -147,6 +149,7 @@ def test_naive_cache_uses_mtime_regardless_of_reading_timezone(
     ("2025-06-07T00:30:00+00:00", "2025-06-06"),
     ("2025-12-05T22:00:00+00:00", "2025-12-05"),
 ])
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="requires a switchable process timezone")
 def test_yfinance_postmarket_includes_closed_session_and_caches_fresh_history(
     monkeypatch, tmp_path, system_timezone, now, last_date,
 ):

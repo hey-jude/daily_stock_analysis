@@ -58,7 +58,9 @@ class _ConcurrentKeyRemovalEnviron:
 
 class ScreeningConfigIntEnvTestCase(unittest.TestCase):
     def _from_env(self, env: dict) -> ScreeningPipelineConfig:
-        with patch.dict(os.environ, env, clear=True):
+        with patch("src.services.screening.config._load_env_file"), patch.dict(
+            os.environ, env, clear=True
+        ):
             return ScreeningPipelineConfig.from_env()
 
     def test_request_overrides_do_not_install_dotenv_or_request_values(self) -> None:

@@ -226,7 +226,8 @@ def test_pre_rank_queries_respect_existing_candidate_cap(screening_run):
     assert "未采集、无结果或查询失败均不代表风险已排除" in prompt
 
 
-def test_factor_fallback_keeps_news_queries_after_selection(screening_run):
+def test_factor_fallback_keeps_news_queries_after_selection(screening_run, monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     screening_run.runtime.llm_api_key = ""
     response = screening_run.run()
     calls = screening_run.state["calls"]

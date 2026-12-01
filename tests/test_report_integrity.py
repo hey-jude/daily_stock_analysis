@@ -817,11 +817,11 @@ class TestSniperPriceSanityChecks(unittest.TestCase):
                 self.assertEqual(sanity["ideal_buy"], expected)
                 self.assertEqual(sanity["inverted"], expected == 110.0)
 
-        self.assertIn("整个响应必须且只能是一个完整 JSON 对象", prompt)
-
     def test_retry_prompt_requires_one_json_object_for_english_and_korean(self) -> None:
         with patch.object(GeminiAnalyzer, "_init_litellm", return_value=None):
             analyzer = GeminiAnalyzer()
+        zh_prompt = analyzer._build_integrity_retry_prompt("base", "{}", [], report_language="zh")
+        self.assertIn("整个响应必须且只能是一个完整 JSON 对象", zh_prompt)
         for language in ("en", "ko"):
             prompt = analyzer._build_integrity_retry_prompt("base", "{}", [], report_language=language)
             self.assertIn("exactly one complete JSON object", prompt)

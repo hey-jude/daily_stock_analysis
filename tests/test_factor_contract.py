@@ -6,7 +6,6 @@ from __future__ import annotations
 import copy
 import json
 import os
-import sys
 import time
 from collections.abc import Iterator
 from datetime import datetime, timezone
@@ -85,8 +84,8 @@ def shanghai_local_time() -> Iterator[None]:
     deployment clock (``TZ=Asia/Shanghai`` in docker-compose), so legacy
     naive timestamps must be read on that clock, not on UTC.
     """
-    if sys.platform == "win32":
-        pytest.skip("time.tzset() is unavailable on Windows")
+    if not hasattr(time, "tzset"):
+        pytest.skip("time.tzset() is unavailable")
     previous_tz = _set_local_timezone("Asia/Shanghai")
     yield
     _restore_local_timezone(previous_tz)
@@ -95,8 +94,8 @@ def shanghai_local_time() -> Iterator[None]:
 @pytest.fixture
 def utc_local_time() -> Iterator[None]:
     """Run the test with the process-local clock on UTC."""
-    if sys.platform == "win32":
-        pytest.skip("time.tzset() is unavailable on Windows")
+    if not hasattr(time, "tzset"):
+        pytest.skip("time.tzset() is unavailable")
     previous_tz = _set_local_timezone("UTC")
     yield
     _restore_local_timezone(previous_tz)
@@ -110,8 +109,8 @@ def new_york_local_time() -> Iterator[None]:
     so the local offset depends on the input date: UTC-04:00 in July,
     UTC-05:00 in November.
     """
-    if sys.platform == "win32":
-        pytest.skip("time.tzset() is unavailable on Windows")
+    if not hasattr(time, "tzset"):
+        pytest.skip("time.tzset() is unavailable")
     previous_tz = _set_local_timezone("America/New_York")
     yield
     _restore_local_timezone(previous_tz)

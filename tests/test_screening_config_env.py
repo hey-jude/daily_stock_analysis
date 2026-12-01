@@ -10,7 +10,9 @@ from src.services.screening.config import Config as ScreeningPipelineConfig
 
 class ScreeningConfigIntEnvTestCase(unittest.TestCase):
     def _from_env(self, env: dict) -> ScreeningPipelineConfig:
-        with patch.dict(os.environ, env, clear=True):
+        with patch("src.services.screening.config._load_env_file"), patch.dict(
+            os.environ, env, clear=True
+        ):
             return ScreeningPipelineConfig.from_env()
 
     def test_blank_int_env_uses_default(self) -> None:

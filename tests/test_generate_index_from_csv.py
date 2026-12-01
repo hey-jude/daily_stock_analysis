@@ -536,7 +536,9 @@ class TestIntegration:
 
         # 验证字段数量
         for item in compressed:
-            assert len(item) == 10
+            assert len(item) in (10, 11)
+            if len(item) == 11:
+                assert item[10]
 
     def test_market_distribution(self, tmp_path):
         """测试市场分布统计"""

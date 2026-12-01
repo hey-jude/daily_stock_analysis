@@ -495,6 +495,10 @@ def test_review_with_openai_uses_native_httpx_without_openai_sdk(monkeypatch):
     import sys
     import httpx
 
+    for module_name in tuple(sys.modules):
+        if module_name == "openai" or module_name.startswith("openai."):
+            monkeypatch.delitem(sys.modules, module_name, raising=False)
+
     captured = []
     orig_client = httpx.Client
 

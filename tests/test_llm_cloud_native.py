@@ -24,6 +24,11 @@ from src.llm.native_types import NativeAuthenticationError, NativeConfigError, N
 from src.llm.transport import NativeUnifiedRouter, NativeUnifiedTransport, reset_transport_cache
 
 
+@pytest.fixture(autouse=True)
+def _isolate_screening_config_from_local_dotenv(monkeypatch):
+    monkeypatch.setattr("src.services.screening.config._load_env_file", lambda: None)
+
+
 def _openai_chat_ok_response(text: str = "OK") -> httpx.Response:
     return httpx.Response(
         200,

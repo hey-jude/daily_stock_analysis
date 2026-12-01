@@ -582,21 +582,15 @@ def parse_arguments(argv: Optional[List[str]] = None) -> argparse.Namespace:
 
 def _startup_config_warnings(config: Config, args: argparse.Namespace) -> List[str]:
     """Return startup config messages, minus those this invocation already resolves."""
-    resolved_issues = set()
+    resolved_fields = set()
     if getattr(args, "stocks", None) or getattr(args, "portfolio", None):
-        resolved_issues.add(
-            ("STOCK_LIST", "未配置 STOCK_LIST。请设置至少一个股票代码，例如：600519,hk00700,AAPL。")
-        )
+        resolved_fields.add(("STOCK_LIST", "error"))
     if getattr(args, "no_notify", False):
-        # 该 field 是“未配置任何通知渠道”这一条告警的归属字段
-        resolved_issues.add(("WECHAT_WEBHOOK_URL", "未配置通知渠道，将不发送推送通知"))
+        resolved_fields.add(("WECHAT_WEBHOOK_URL", "warning"))
     return [
         issue.message
         for issue in config.validate_structured()
-        if not any(
-            issue.field == field and issue.message == message
-            for field, message in resolved_issues
-        )
+        if (issue.field, issue.severity) not in resolved_fields
     ]
 
 

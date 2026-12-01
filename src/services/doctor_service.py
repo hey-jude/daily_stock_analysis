@@ -523,6 +523,7 @@ def run_doctor_diagnostics(config: Config) -> Dict[str, Any]:
         if (
             field in _NOTIFICATION_KEYS
             and has_any_notification_config
+            and field != "WECHAT_WEBHOOK_URL"
             and "未配置通知渠道" not in message
         ):
             promoted_config_warnings.append({

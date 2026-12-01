@@ -138,7 +138,8 @@ class DoctorCliTestCase(unittest.TestCase):
                 database_path=f"{tmpdir}/stock_analysis.db",
                 log_dir=tmpdir,
             )
-            report = run_doctor_diagnostics(cfg)
+            with patch.dict(os.environ, {}, clear=True):
+                report = run_doctor_diagnostics(cfg)
 
         self.assertEqual(report["checks"]["notifications"]["status"], "error")
         self.assertEqual(report["status"], "error")
@@ -490,7 +491,14 @@ except Exception:
 import main
 raise SystemExit(main.main(["--doctor", "--json"]))
 """
-            env = {k: v for k, v in os.environ.items() if k != "LITELLM_LOCAL_MODEL_COST_MAP"}
+            env = {
+                k: v for k, v in os.environ.items()
+                if k != "LITELLM_LOCAL_MODEL_COST_MAP"
+                and not k.startswith((
+                    "FEISHU_", "DINGTALK_", "WECHAT_", "NTFY_", "GOTIFY_",
+                    "DISCORD_", "SLACK_", "CUSTOM_WEBHOOK_", "LITELLM_",
+                ))
+            }
             env.update({
                 "PYTHONPATH": repo_root,
                 "ENV_FILE": str(env_file),

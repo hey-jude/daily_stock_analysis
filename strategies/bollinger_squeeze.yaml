@@ -1,8 +1,8 @@
 # Bollinger Squeeze Breakout Strategy
 
 name: bollinger_squeeze
-display_name: 볼린저 밴드 수축 돌파
-description: 볼린저 밴드 폭이 극단적으로 수축한 뒤 거래량을 동반한 방향성 돌파를 포착하고, ATR 변동성 확대와 ADX로 추세 시작을 확인합니다.
+display_name: 布林带收口突破
+description: 识别布林带带宽极值收口后的放量方向突破，结合ATR波动扩张与ADX确认趋势启动。
 category: quant
 core_rules: [1, 2, 4]
 required_tools:

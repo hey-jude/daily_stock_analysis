@@ -39,6 +39,9 @@ class DecisionAgentLanguageDirectiveTestCase(unittest.TestCase):
     def test_korean_chat_directive(self) -> None:
         prompt = self._system_prompt("ko", chat=True)
         self.assertIn("항상 한국어로 답변하세요.", prompt)
+        self.assertIn("상승 배열·하락 배열", prompt)
+        self.assertIn("상향 또는 하향 돌파", prompt)
+        self.assertIn("'공두', '금십자'", prompt)
 
     def test_english_directive_unchanged(self) -> None:
         prompt = self._system_prompt("en")

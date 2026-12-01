@@ -1,8 +1,8 @@
 # Volatility Contraction Pattern (VCP) Breakout Strategy
 
 name: vcp_breakout
-display_name: VCP 변동성 수축 돌파
-description: 미너비니 변동성 수축 패턴을 기반으로, 정배열에서 진폭과 거래량이 단계적으로 수축하고 기간 고점 부근에서 돌파를 준비하는 강세 종목을 선별합니다.
+display_name: VCP 波动收敛突破
+description: 基于Minervini波动收敛形态，筛选多头排列中振幅与成交量逐级收敛、紧贴阶段高点蓄势突破的强势股。
 category: quant
 core_rules: [1, 2, 4, 7]
 required_tools:

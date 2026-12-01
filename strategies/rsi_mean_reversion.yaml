@@ -1,8 +1,8 @@
 # RSI/KDJ Mean Reversion Strategy
 
 name: rsi_mean_reversion
-display_name: RSI/KDJ 평균 회귀
-description: 횡보장에서 ADX로 강한 추세를 걸러내고 RSI 과매도, KDJ 저점 골든크로스, 볼린저 하단선 이격을 함께 살펴 평균 회귀 기회를 포착합니다.
+display_name: RSI/KDJ 均值回归
+description: 在震荡市利用ADX过滤强趋势，结合RSI超卖、KDJ低位金叉与布林带下轨偏离捕捉均值回归机会。
 category: quant
 core_rules: [1, 4]
 required_tools:

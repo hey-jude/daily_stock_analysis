@@ -2,8 +2,8 @@
 # 평균 거래량의 2배를 넘는 거래량이 발생하며 가격이 저항선을 돌파합니다.
 
 name: volume_breakout
-display_name: 거래량 동반 돌파
-description: 거래량을 동반한 저항선 돌파 신호를 탐지합니다. 주가가 알려진 저항선에 접근했을 때 적용합니다.
+display_name: 放量突破
+description: 检测放量突破阻力位信号。适用于股价接近已知阻力位时。
 category: trend
 core_rules: [1, 2, 3]
 required_tools:

@@ -2,8 +2,8 @@
 # 박스권 지지선에서 매수하고 저항선에서 매도해 횡보 구간의 수익을 추구합니다.
 
 name: box_oscillation
-display_name: 박스권 등락
-description: 가격 박스권을 식별해 하단에서 매수하고 상단에서 비중을 줄이며, 횡보·등락 장세에 적용합니다.
+display_name: 箱体震荡
+description: 识别价格箱体区间，在箱底买入、箱顶减仓，适用于横盘震荡行情。
 category: framework
 core_rules: [1, 2, 3]
 required_tools:

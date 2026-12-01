@@ -1,8 +1,8 @@
 # 기대 재평가 전략
 
 name: expectation_repricing
-display_name: 기대 재평가
-description: 실적·정책·밸류에이션 기대의 변화를 분석해 기대 차이의 해소 기회를 찾거나 기대 과열 이후의 하락 위험을 파악합니다.
+display_name: 预期重估
+description: 分析业绩预期、政策预期和估值预期的变化，寻找预期差修复或预期过热后的回落风险。
 category: framework
 core_rules: [3, 5, 6]
 required_tools:

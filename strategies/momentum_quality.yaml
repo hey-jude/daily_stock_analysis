@@ -1,8 +1,8 @@
 # Momentum + Low-Volatility Composite Factor Strategy
 
 name: momentum_quality
-display_name: 모멘텀·저변동성 복합 팩터
-description: 20/60일 가격 모멘텀, 연환산 변동성 및 최대 낙폭 제약을 결합하고 VWAP/OBV 자금 흐름으로 확인하는 중기 정량 다중 팩터 전략입니다.
+display_name: 动量低波复合因子
+description: 融合20/60日价格动量、年化波动率与最大回撤约束，辅以VWAP/OBV资金流确认的中期量化多因子策略。
 category: quant
 core_rules: [2, 3, 6]
 required_tools:

@@ -1813,7 +1813,8 @@ class AnalysisApiContractTestCase(unittest.TestCase):
         base = dict(
             code="600519", name="贵州茅台", current_price=1, change_pct=0,
             sentiment_score=50, analysis_summary="summary", operation_advice="hold",
-            trend_prediction="flat", news_summary="", technical_analysis="",
+            trend_prediction="flat", report_language="ko",
+            news_summary="", technical_analysis="",
             fundamental_analysis="", risk_warning="", get_sniper_points=lambda: {},
         )
         selected = service._build_analysis_response(

@@ -1964,9 +1964,9 @@ class DataFetcherManager:
             if tossinvest.is_available_for_request():
                 optional_fetchers.append(tossinvest)  # 한국 주식 실시간 시세 보조
             else:
-                logger.info("[데이터 소스 초기화] tossctl을 찾을 수 없어 TossinvestFetcher를 건너뜁니다")
+                logger.info("[Data source init] tossctl not found; skipping TossinvestFetcher")
         else:
-            logger.debug("[데이터 소스 초기화] TOSSINVEST_ENABLED가 꺼져 있어 TossinvestFetcher를 건너뜁니다")
+            logger.debug("[Data source init] TOSSINVEST_ENABLED is off; skipping TossinvestFetcher")
 
         # 初始化数据源列表
         self._ensure_concurrency_guards()

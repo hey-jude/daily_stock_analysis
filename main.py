@@ -1679,7 +1679,7 @@ def _probe_api_port(host: str, port: int) -> None:
         if not logged_wait:
             logged_wait = True
             logger.warning(
-                f"포트 {host}:{port}가 아직 사용 중입니다. 이전 프로세스 종료를 기다리며 재시도합니다"
+                f"Port {host}:{port} is still in use; waiting for the previous process to exit before retrying"
             )
         time.sleep(_API_PORT_PROBE_RETRY_INTERVAL_SECONDS)
 

@@ -20,15 +20,15 @@ class TestLookupStaticStockName:
         assert lookup_static_stock_name("700.HK") == "腾讯控股"
         assert lookup_static_stock_name("0700") == "腾讯控股"
         assert lookup_static_stock_name("00700") == "腾讯控股"
-        assert lookup_static_stock_name("AAPL.US") == "苹果"
-        assert lookup_static_stock_name("AAPL.O") == "苹果"
-        assert lookup_static_stock_name("AAPL.NASDAQ") == "苹果"
-        assert lookup_static_stock_name("NVDA.NASDAQ") == "英伟达"
+        assert lookup_static_stock_name("AAPL.US") == "애플"
+        assert lookup_static_stock_name("AAPL.O") == "애플"
+        assert lookup_static_stock_name("AAPL.NASDAQ") == "애플"
+        assert lookup_static_stock_name("NVDA.NASDAQ") == "엔비디아"
         custom_suffix_map = {"MSFT": "微软", "IBM": "IBM公司"}
         assert lookup_static_stock_name("MSFT.NYSE", custom_suffix_map) == "微软"
         assert lookup_static_stock_name("IBM.AMEX", custom_suffix_map) == "IBM公司"
         assert lookup_static_stock_name("IBM.ARCA", custom_suffix_map) == "IBM公司"
-        assert lookup_static_stock_name("aapl") == "苹果"
+        assert lookup_static_stock_name("aapl") == "애플"
         assert lookup_static_stock_name("600519") == "贵州茅台"
 
     def test_does_not_conflate_cn_index_suffix_and_rejects_placeholders(self) -> None:
@@ -65,7 +65,7 @@ class TestDataFetcherManagerStockNameRouting:
             ("HK00700", "腾讯控股"),
             ("00700.HK", "腾讯控股"),
             ("hk700", "腾讯控股"),
-            ("AAPL.US", "苹果"),
+            ("AAPL.US", "애플"),
         ):
             with patch("data_provider.base.get_index_stock_name", return_value=None):
                 name = manager.get_stock_name(code, allow_realtime=False)

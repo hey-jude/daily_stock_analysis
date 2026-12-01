@@ -47,6 +47,7 @@ import unicodedata
 from typing import Dict, List, Optional, Tuple
 
 from src.agent.stock_scope import extract_stock_codes  # 代码格式校验（不查库）
+from src.data.stock_mapping import STOCK_NAME_ALIASES
 from src.agent.web_intent_types import (
     Market,
     TAG_FILLER,
@@ -165,8 +166,8 @@ def _build_entity_index() -> Tuple[List[str], Dict[str, List[Tuple[str, str, str
     """构建实体扫描索引：全名列表 + 名称 → [(code, market, 规范名)]。
 
     含 stockAliases 改名旧称（与 resolver 口径对齐），别名命中同样展示当前
-    规范名。每消息重建一次（stockDB 可能被 AkShare 扩充改变，不能跨消息
-    缓存）；只读当时的 stockDB，绝不主动发起扩展。
+    规范名；外股静态别名也进入同一索引。每消息重建一次（stockDB 可能被
+    AkShare 扩充改变，不能跨消息缓存）；只读当时的 stockDB，绝不主动发起扩展。
     """
     names: List[str] = []
     name_codes: Dict[str, List[Tuple[str, str, str]]] = {}
@@ -193,6 +194,26 @@ def _build_entity_index() -> Tuple[List[str], Dict[str, List[Tuple[str, str, str
                 entry = (code, market, canonical or alias)
                 if market and entry not in name_codes[alias]:
                     name_codes[alias].append(entry)
+        alias_candidates: Dict[str, List[Tuple[str, str, str]]] = {}
+        for code, aliases in STOCK_NAME_ALIASES.items():
+            market = _market_of_code(code)
+            canonical = stockDB.get(code) or ""
+            for alias in aliases:
+                if not alias or not market:
+                    continue
+                entry = (code, market, canonical or alias)
+                alias_candidates.setdefault(alias, []).append(entry)
+        for alias, entries in alias_candidates.items():
+            matches = list(name_codes.get(alias, ()))
+            for entry in entries:
+                if entry not in matches:
+                    matches.append(entry)
+            if len({market for _, market, _ in matches}) < 2:
+                continue
+            if alias not in name_codes:
+                names.append(alias)
+                name_codes[alias] = []
+            name_codes[alias].extend(entry for entry in entries if entry not in name_codes[alias])
     return names, name_codes
 
 

@@ -106,8 +106,8 @@ class TestFetcherLogging(unittest.TestCase):
 
         log_text = "\n".join(captured.output)
         self.assertIn("ERROR:data_provider.base:[data source exhausted] 601006 fetch failed:", log_text)
-        self.assertNotIn("所有数据源获取 601006 失败", log_text)
-        self.assertIn("所有数据源获取 601006 失败", str(raised.exception))
+        self.assertNotIn("모든 데이터 소스에서 601006 조회 실패", log_text)
+        self.assertIn("모든 데이터 소스에서 601006 조회 실패", str(raised.exception))
 
     def test_us_terminal_failure_keeps_localized_error_out_of_log(self):
         fetcher = _FailureFetcher()
@@ -122,8 +122,8 @@ class TestFetcherLogging(unittest.TestCase):
             manager.get_daily_data("AAPL", start_date="2026-05-01", end_date="2026-05-08")
 
         log_text = "\n".join(captured.output)
-        self.assertNotIn("美股 AAPL 获取失败", log_text)
-        self.assertIn("美股 AAPL 获取失败", str(raised.exception))
+        self.assertNotIn("미국 주식 AAPL 조회 실패", log_text)
+        self.assertIn("미국 주식 AAPL 조회 실패", str(raised.exception))
 
     def test_no_available_source_keeps_localized_error_out_of_log(self):
         manager = DataFetcherManager(fetchers=[_SuccessFetcher()])
@@ -137,8 +137,8 @@ class TestFetcherLogging(unittest.TestCase):
 
         log_text = "\n".join(captured.output)
         self.assertIn("no available data source", log_text)
-        self.assertNotIn("美股 AAPL 获取失败", log_text)
-        self.assertIn("美股 AAPL 获取失败", str(raised.exception))
+        self.assertNotIn("미국 주식 AAPL 조회 실패", log_text)
+        self.assertIn("미국 주식 AAPL 조회 실패", str(raised.exception))
 
     def test_manager_skips_builtin_fetchers_that_do_not_support_hk_daily(self):
         efinance = _RecordingFetcher("EfinanceFetcher", 0)

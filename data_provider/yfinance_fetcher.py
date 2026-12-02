@@ -257,6 +257,7 @@ class YfinanceFetcher(BaseFetcher):
                 end=yf_end_date,
                 progress=False,  # 禁止进度条
                 auto_adjust=True,  # 自动调整价格（复权）
+                threads=False,
                 multi_level_index=True
             )
 

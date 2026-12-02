@@ -36,10 +36,11 @@ def test_yfinance_passes_exclusive_end_plus_one_and_retains_requested_hk_bar() -
     """Issue #2608: yf.download excludes *end*, so fetching through end_date requires end+1."""
     captured: dict = {}
 
-    def fake_download(*, tickers, start, end, progress, auto_adjust, multi_level_index):
+    def fake_download(*, tickers, start, end, progress, auto_adjust, threads, multi_level_index):
         captured["tickers"] = tickers
         captured["start"] = start
         captured["end"] = end
+        captured["threads"] = threads
         assert end == "2026-11-24"
         return _make_yf_hk_frame(
             ["2026-11-20", "2026-11-23", "2026-11-24"],
@@ -59,6 +60,7 @@ def test_yfinance_passes_exclusive_end_plus_one_and_retains_requested_hk_bar() -
         "tickers": "2142.HK",
         "start": "2026-11-01",
         "end": "2026-11-24",
+        "threads": False,
     }
     assert df["date"].dt.strftime("%Y-%m-%d").tolist() == ["2026-11-20", "2026-11-23"]
     assert df["close"].tolist() == [8.40, 8.85]

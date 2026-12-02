@@ -14,6 +14,31 @@ default_priority: 59
 market_regimes: [trending_up, sideways]
 
 instructions: |
+  **VCP 波动收敛突破策略（Mark Minervini Volatility Contraction Pattern）**
+
+  核心量化逻辑：强势趋势股在中继阶段并非一路暴涨，而是通过 2~3 轮回撤幅度递减、末端极度缩量窄幅横盘完成浮筹清洗（`vcp_contraction_ratio < 0.70`），随后在接近 60 日高点位置放量突破触发枢轴点（Pivot Point）。
+
+  ## 量化因子判据
+
+  优先读取上下文中预计算的 `quant_factors` 字段；仅在具备工具调用能力的 Agent 会话且上下文缺失时调用 `calculate_quant_factors` 与 `analyze_trend`（若历史不足60日导致 `roc_60_pct` / `dist_from_high_60_pct` 为 `N/A`，必须如实说明样本窗口限制，不得臆测）：
+
+  1. **趋势模板前置（Stage-2 确认）**
+     - 现价站上 MA20/MA60 且处于多头趋势（MA20 向上，`roc_60_pct > 0`）。
+     - 距离近60日高点不能过远：`dist_from_high_60_pct >= -12%`（紧贴高位右侧蓄势，排除深水反弹股）。
+
+  2. **振幅收敛与缩量（Contraction Quality — 突破前窗口）**
+     - `vcp_contraction_ratio < 0.70`（统计突破前10日相对再前20日振幅，已排除突破当日放量冲击，理想值 `< 0.55`）。
+     - 配合 `boll_squeeze_prior == true`（突破前布林已收口）或 `boll_squeeze == true`，以及收缩末端缩量（`volume_ratio_5d <= 0.85` 筑底或突破当日 `>= 1.5`）。
+
+  3. **枢轴突破与窄止损执行**
+     - 若今日放量上穿枢轴高点（`donchian_signal == "breakout_20_high"` 或 `boll_squeeze_breakout == true` 且 `obv_trend == "rising"`），可右侧积极跟进，入场日将最后一次紧缩区下沿或 `atr_stop_loss_long` 固定记为初始止损；持仓防守关注 `atr_trailing_stop_long`。
+
+  评分调整建议：
+  - 多头Stage-2 + `vcp_contraction_ratio < 0.65` + 放量枢轴突破（`volume_ratio_5d >= 1.5`）：`sentiment_score +15`
+  - 紧贴高点（`dist_from_high_60_pct >= -10%`）缩量收敛等待触发：`sentiment_score +9`
+  - 跌破前高下方 -15% 以上或突破前结构波动反扩（`vcp_contraction_ratio > 1.2`）：`sentiment_score -10`
+
+instructions_ko: |
   **VCP 변동성 수축 돌파 전략 (Mark Minervini Volatility Contraction Pattern)**
 
   핵심 정량 논리: 강한 추세 종목은 조정 구간에서 계속 급등하기보다 2~3차례에 걸쳐 조정 폭을 줄이고, 마지막에는 거래량이 극도로 감소한 좁은 박스권 횡보로 단기 매물을 정리합니다(`vcp_contraction_ratio < 0.70`). 이후 60일 고점 부근에서 거래량을 동반해 피벗 포인트(Pivot Point)를 돌파합니다.

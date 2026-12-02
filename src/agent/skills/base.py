@@ -79,6 +79,7 @@ class Skill:
     execution_context: str = "inline"
     subagent_type: str = ""
     preferred_model: str = ""
+    instructions_ko: str = ""
 
 
 _FRONTMATTER_RE = re.compile(r"^---\s*\r?\n(.*?)\r?\n---\s*\r?\n?(.*)$", re.DOTALL)
@@ -139,7 +140,9 @@ def _infer_skill_description(instructions: str) -> str:
     return first[:280]
 
 
-def load_skill_from_yaml(filepath: Union[str, Path]) -> Skill:
+def load_skill_from_yaml(
+    filepath: Union[str, Path], *, include_korean_instructions: bool = False
+) -> Skill:
     """Load a single Skill from a YAML file.
 
     The YAML file must contain at minimum: ``name``, ``display_name``,
@@ -201,6 +204,11 @@ def load_skill_from_yaml(filepath: Union[str, Path]) -> Skill:
         execution_context=str(data.get("context", "inline")).strip() or "inline",
         subagent_type=str(data.get("agent", "")).strip(),
         preferred_model=str(data.get("model", "")).strip(),
+        instructions_ko=(
+            str(data.get("instructions_ko", "")).strip()
+            if include_korean_instructions
+            else ""
+        ),
     )
 
 
@@ -273,7 +281,9 @@ def load_skill_from_markdown(filepath: Union[str, Path]) -> Skill:
     )
 
 
-def load_skills_from_directory(directory: Union[str, Path]) -> List[Skill]:
+def load_skills_from_directory(
+    directory: Union[str, Path], *, include_korean_instructions: bool = False
+) -> List[Skill]:
     """Load all skills from YAML files in a directory.
 
     Scans for top-level ``*.yaml`` / ``*.yml`` compatibility files and
@@ -297,7 +307,9 @@ def load_skills_from_directory(directory: Union[str, Path]) -> List[Skill]:
 
     for filepath in yaml_files:
         try:
-            skill = load_skill_from_yaml(filepath)
+            skill = load_skill_from_yaml(
+                filepath, include_korean_instructions=include_korean_instructions
+            )
             skills.append(skill)
             logger.debug(f"Loaded skill from YAML: {skill.name} ({filepath.name})")
         except Exception as e:
@@ -354,7 +366,9 @@ class SkillManager:
             logger.warning(f"Built-in skill directory not found: {skills_dir}")
             return 0
 
-        skills = load_skills_from_directory(skills_dir)
+        skills = load_skills_from_directory(
+            skills_dir, include_korean_instructions=True
+        )
         for skill in skills:
             skill.source = "builtin"
             self.register(skill)
@@ -479,6 +493,11 @@ class SkillManager:
             else:
                 parts.append(f"#### {cat_label} Skills\n")
             for skill in skills_in_cat:
+                instructions = (
+                    skill.instructions_ko.strip()
+                    if lang == "ko" and skill.source == "builtin" and skill.instructions_ko.strip()
+                    else skill.instructions
+                )
                 support_ref = ""
                 if skill.bundle_dir and skill.entrypoint.endswith("SKILL.md"):
                     support_ref = "（bundle）" if lang == "zh" else " (bundle)"
@@ -489,7 +508,7 @@ class SkillManager:
                     parts.append(
                         f"### 技能 {idx}: {skill.display_name} {rules_ref}{support_ref}\n\n"
                         f"**适用场景**: {skill.description}\n\n"
-                        f"{skill.instructions}\n"
+                        f"{instructions}\n"
                     )
                 else:
                     localized_name = localize_strategy_skill(skill.name, lang)
@@ -504,7 +523,7 @@ class SkillManager:
                     parts.append(
                         f"### Skill {idx}: {display_name}{rules_ref}{support_ref}\n\n"
                         f"**Applicability**: {skill.description}\n\n"
-                        f"{skill.instructions}\n"
+                        f"{instructions}\n"
                     )
                 idx += 1
 

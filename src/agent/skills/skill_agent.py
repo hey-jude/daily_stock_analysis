@@ -57,7 +57,11 @@ class SkillAgent(BaseAgent):
     def system_prompt(self, ctx: AgentContext) -> str:
         lang = normalize_report_language(ctx.meta.get("report_language", "zh"))
         if self._skill:
-            instructions = self._skill.instructions or self._skill.description
+            instructions = (
+                self._skill.instructions_ko.strip()
+                if lang == "ko" and self._skill.source == "builtin" and self._skill.instructions_ko.strip()
+                else self._skill.instructions
+            ) or self._skill.description
             display = (
                 self._skill.display_name
                 if lang == "zh"

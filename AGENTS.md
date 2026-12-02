@@ -1,57 +1,57 @@
 # AGENTS.md
 
-本文件是本仓库 AI 协作规则的唯一真源，目标是减少返工并保持改动与项目契约一致。如本文件与可执行代码/脚本/工作流不一致，以实际可执行内容为准，并在相关改动中顺手修正文档。
+이 문서는 저장소의 AI 협업 규칙을 정의하는 유일한 기준이며, 재작업을 줄이고 변경 사항이 프로젝트 계약과 일치하도록 하는 것이 목적입니다. 이 문서와 실행 가능한 코드/스크립트/워크플로가 일치하지 않으면 실제 실행 내용을 기준으로 삼고, 관련 변경 시 문서도 함께 바로잡습니다.
 
-## 0. 产品演进原则（做减法，重核心价值）
+## 0. 제품 발전 원칙 (덜어내고 핵심 가치에 집중)
 
-- **做减法优先于做加法**：产品主链路已完整，后续迭代以**收敛、精简、做深核心体验**为主，避免堆砌边角料功能、平行入口、重复模板或低频兼容开关。
-- **聚焦必要且高价值的改动**：新增能力须有清晰的用户价值；能通过复用或精简现有能力解决的，默认不新增开关、入口或独立模板。
-- **把核心功能做简单、做可靠**：优先提升分析质量、数据与调度稳定性、交互简洁度及排障效率；每新增一个配置项、CLI 参数、页面入口或文档文件，都应审视是否真有必要、能否删旧替新。
-- **取舍边界（防止矫枉过正）**：需求规划、Issue 评估与 PR 审查（`analyze-issue` / `analyze-pr`）须附带「必要性与减法评估」，但该评估属于**产品取舍建议（由维护者决策）**，**不作为 AI 自动评审的硬性合入阻断条件**（硬阻断仍以 §7 列表为准）；正常的 Bug 修复、稳定性提升、文档纠偏及清晰低耦合的实用改进不应被机械拦截。
+- **더하기보다 덜어내기를 우선합니다**: 제품의 주요 흐름은 이미 완성되어 있습니다. 이후 개선은 **수렴, 간소화, 핵심 경험 심화**에 집중하고, 주변 기능·병렬 진입점·중복 템플릿·사용 빈도가 낮은 호환성 옵션을 쌓지 않습니다.
+- **필요하고 가치 높은 변경에 집중합니다**: 새 기능은 분명한 사용자 가치를 제공해야 합니다. 기존 기능의 재사용이나 간소화로 해결할 수 있다면 기본적으로 새 옵션, 진입점 또는 별도 템플릿을 추가하지 않습니다.
+- **핵심 기능을 단순하고 신뢰성 있게 만듭니다**: 분석 품질, 데이터 및 스케줄링 안정성, 상호작용의 간결성, 문제 해결 효율을 우선 개선합니다. 구성 항목, CLI 매개변수, 페이지 진입점 또는 문서 파일을 추가할 때마다 정말 필요한지, 기존 것을 새것으로 대체해 삭제할 수 있는지 검토합니다.
+- **판단의 경계 (과도한 적용 방지)**: 요구사항 계획, Issue 평가 및 PR 검토(`analyze-issue` / `analyze-pr`)에는 ‘필요성 및 덜어내기 평가’를 포함해야 합니다. 단, 이는 **제품 선택에 관한 권고(유지관리자가 결정)**이며, **AI 자동 검토의 필수 병합 차단 조건은 아닙니다**(필수 차단 조건은 §7 참조). 일반적인 Bug 수정, 안정성 개선, 문서 정정 및 명확하고 결합도가 낮은 실용적 개선을 기계적으로 막아서는 안 됩니다.
 
-## 1. 硬规则
+## 1. 필수 규칙
 
-- 遵循目录边界：后端 `src/`、`data_provider/`、`api/`、`bot/`；Web `apps/dsa-web/`；桌面端 `apps/dsa-desktop/`；部署与流水线 `scripts/`、`.github/workflows/`、`docker/`。
-- 未经明确确认，不执行 `git commit`、`git tag`、`git push`；commit message 使用英文，不添加 `Co-Authored-By`。
-- 不写死密钥、账号、路径、模型名、端口或环境差异逻辑；优先复用现有模块、配置入口、脚本和测试，不新增平行实现。
-- 默认稳定性优先，克制与当前任务无关的重构；禁止在仓库工作树内创建 `git worktree`（临时 worktree 放仓库外目录）。
-- 新增或变更配置项/环境变量时，必须同步 `.env.example` 与相关文档，并评估本地、Docker、GitHub Actions、API、Web、Desktop 影响。
-- 涉及用户可见能力、CLI/API 行为、部署方式、通知方式、报告结构变化时，必须同步更新相关 `docs/*.md`（`docs/CHANGELOG.md` 由发版流程汇总归档，常规 PR 无需手写）。
-  - `README.md` 仅承载首页级信息（定位、核心能力总览、快速开始、主要入口、赞助/合作），细则写入 `docs/*.md`。
-  - 修改中英双语文档之一时，评估另一份是否同步；未同步须在交付说明中写明原因。
-- 修改报告格式、报告渲染或 Web UI 界面时，PR 描述须附受影响报告/页面截图（涉及前后差异优先附前后对比），无法截图时写明原因与可复现替代证据；一次性验收截图不得作为仓库文件合入。
-- 运行日志（`logger.*` / `logging.*`）统一使用简洁英文（由 `scripts/check_english_logs.py` 校验）；用户可见分析报告、推送通知、机器人回复与 Web UI 继续保留多语言配置（如 `REPORT_LANGUAGE`）；注释与 docstring 以清晰准确为准，与文件语境保持一致。
+- 디렉터리 경계를 준수합니다: 백엔드 `src/`, `data_provider/`, `api/`, `bot/`; Web `apps/dsa-web/`; 데스크톱 `apps/dsa-desktop/`; 배포 및 파이프라인 `scripts/`, `.github/workflows/`, `docker/`.
+- 명시적인 확인 없이 `git commit`, `git tag`, `git push`를 실행하지 않습니다. commit message는 영어로 작성하며 `Co-Authored-By`를 추가하지 않습니다.
+- 비밀 키, 계정, 경로, 모델명, 포트 또는 환경 차이 로직을 하드코딩하지 않습니다. 기존 모듈, 구성 진입점, 스크립트 및 테스트를 우선 재사용하고 병렬 구현을 추가하지 않습니다.
+- 기본적으로 안정성을 우선하며 현재 작업과 무관한 리팩터링은 자제합니다. 저장소 작업 트리 안에 `git worktree`를 만들지 않습니다(임시 worktree는 저장소 외부에 둡니다).
+- 구성 항목/환경 변수를 추가하거나 변경할 때는 `.env.example` 및 관련 문서를 함께 갱신하고 로컬, Docker, GitHub Actions, API, Web, Desktop에 미치는 영향을 평가합니다.
+- 사용자에게 보이는 기능, CLI/API 동작, 배포 방식, 알림 방식 또는 보고서 구조를 변경하면 관련 `docs/*.md`도 함께 갱신합니다(`docs/CHANGELOG.md`는 릴리스 과정에서 취합·보관하므로 일반 PR에서 직접 수정할 필요가 없습니다).
+  - `README.md`에는 프로젝트 개요, 핵심 기능 요약, 빠른 시작, 주요 진입점, 후원/협력 등 첫 화면 수준의 정보만 둡니다. 세부 내용은 `docs/*.md`에 작성합니다.
+  - 한영 문서 중 하나를 수정할 때 다른 언어 문서도 동기화할지 검토합니다. 동기화하지 않았다면 전달 내용에 이유를 적습니다.
+- 보고서 형식, 보고서 렌더링 또는 Web UI를 변경하면 PR 설명에 영향을 받는 보고서/페이지의 스크린샷을 첨부합니다(전후 차이가 있으면 비교 스크린샷을 우선 첨부). 스크린샷을 제공할 수 없다면 이유와 재현 가능한 대체 증거를 적습니다. 일회성 검수용 스크린샷은 저장소에 포함하지 않습니다.
+- 실행 로그(`logger.*` / `logging.*`)는 간결한 영어로 통일합니다(`scripts/check_english_logs.py`에서 검사). 사용자에게 표시되는 분석 보고서, 푸시 알림, 봇 응답 및 Web UI는 `REPORT_LANGUAGE` 등 다국어 설정을 계속 지원합니다. 주석과 docstring은 파일의 문맥에 맞게 명확하고 정확하게 작성합니다.
 
-### 1.1 PR 标题规范（非阻断建议）
+### 1.1 PR 제목 규칙 (차단 조건이 아닌 권고)
 
-- 推荐 `<类型>: <修改内容>`（`fix`/`feat`/`refactor`/`docs`/`chore`/`test`/`ci`），不添加 `[codex]`、`codex`、`autocode`、`copilot` 等工具前缀；仅作协作提示，不作为合入阻断项。
+- `<유형>: <변경 내용>` 형식을 권장합니다(`fix`/`feat`/`refactor`/`docs`/`chore`/`test`/`ci`). `[codex]`, `codex`, `autocode`, `copilot` 등 도구 접두어는 붙이지 않습니다. 이는 협업을 위한 권고이며 병합 차단 조건은 아닙니다.
 
-### 1.2 贡献质量底线与 Review 反馈收敛
+### 1.2 기여 품질 기준 및 Review 피드백 수렴
 
-- 贡献质量以解决明确问题、最小化影响面、保持契约一致、覆盖真实风险路径为准，不接受堆叠补丁、broad fallback/静默降级、或 mock 掉真实风险层的测试。
-- 收到 review 反馈后，禁止只在评论行打局部 patch：须逐条列出原问题与根因，排查同一业务语义涉及的全部入口（runtime、API/Web、CLI、docs、workflow、tests），修复完整契约并补回归测试，同时保持 PR 描述与实际 diff 一致。CI 通过不能替代人工语义收敛。
+- 기여 품질은 명확한 문제 해결, 영향 범위 최소화, 계약 일관성 유지, 실제 위험 경로 검증을 기준으로 합니다. 패치를 누적하거나 broad fallback/조용한 성능 저하를 추가하거나 실제 위험 계층을 mock 처리하는 테스트는 허용하지 않습니다.
+- review 피드백을 받은 뒤 댓글이 달린 줄만 부분적으로 수정해서는 안 됩니다. 문제와 근본 원인을 하나씩 정리하고, 동일한 업무 의미와 관련된 모든 진입점(runtime, API/Web, CLI, docs, workflow, tests)을 확인한 뒤 전체 계약을 수정하고 회귀 테스트를 보완합니다. PR 설명도 실제 diff와 일치시킵니다. CI 통과가 의미상의 수렴을 대신하지 않습니다.
 
-## 2. AI 协作资产治理
+## 2. AI 협업 자산 관리
 
-- 规则真源：根目录 `AGENTS.md`。
-- Claude 兼容入口：根目录 `CLAUDE.md`（指向 `AGENTS.md` 的软链接）与 `.claude/skills`（包含与 `.agents/skills/` 同步的兼容副本；支持软链接的平台也可使用指向 `../.agents/skills` 的软链接）。Windows 使用 `core.symlinks=false` 时直接读取 `.claude/skills/` 副本，不依赖创建软链接。
-- 仓库协作 skill 真源：`.agents/skills/`（含 `analyze-pr`、`analyze-issue`、`fix-issue`，须带 YAML frontmatter 并引用 `AGENTS.md`）。
-- Copilot 入口：`.github/copilot-instructions.md` 与 `.github/instructions/*.instructions.md`；如与本文件冲突，以 `AGENTS.md` 为准。
-- 本地审查/分析产物：**默认直接输出在对话中，不落盘**；仅当用户明确要求存档时写入 `.reviews/`（已加入 `.gitignore`）。
-- 根目录 `SKILL.md` 与 `docs/openclaw-skill-integration.md` 属于产品外部集成说明，不是仓库协作治理真源。
-- 修改 AI 协作治理资产后，必须执行：`python scripts/check_ai_assets.py`。
+- 규칙의 기준 파일: 저장소 루트의 `AGENTS.md`.
+- Claude 호환 진입점: 루트의 `CLAUDE.md`(`AGENTS.md`를 가리키는 심볼릭 링크) 및 `.claude/skills`(`.agents/skills/`와 동기화된 호환 사본 포함. 심볼릭 링크를 지원하는 플랫폼에서는 `../.agents/skills`를 가리키는 링크를 사용할 수도 있습니다). Windows에서 `core.symlinks=false`를 사용하는 경우 심볼릭 링크 생성에 의존하지 않고 `.claude/skills/` 사본을 직접 읽습니다.
+- 저장소 협업 skill의 기준 경로: `.agents/skills/`(`analyze-pr`, `analyze-issue`, `fix-issue` 포함. YAML frontmatter를 포함하고 `AGENTS.md`를 참조해야 합니다).
+- Copilot 진입점: `.github/copilot-instructions.md` 및 `.github/instructions/*.instructions.md`. 이 문서와 충돌하면 `AGENTS.md`를 우선합니다.
+- 로컬 검토/분석 결과물: **기본적으로 대화에 직접 출력하고 파일로 저장하지 않습니다**. 사용자가 명시적으로 보관을 요청한 경우에만 `.reviews/`에 저장합니다(`.gitignore`에 등록되어 있습니다).
+- 루트의 `SKILL.md` 및 `docs/openclaw-skill-integration.md`는 제품의 외부 연동 설명이며 저장소 협업 규칙의 기준 파일이 아닙니다.
+- AI 협업 자산을 변경한 뒤에는 반드시 다음을 실행합니다: `python scripts/check_ai_assets.py`.
 
-## 3. 仓库速览与常用命令
+## 3. 저장소 개요 및 자주 쓰는 명령
 
-- 定位：覆盖 A 股、港股、美股、日股、韩股、台股的股票智能分析系统（抓取数据 -> 技术/新闻分析 -> LLM 分析 -> 报告 -> 推送）。
-- 入口：`main.py`（分析/CLI）、`server.py`（FastAPI）、`apps/dsa-web/`（Web）、`apps/dsa-desktop/`（Electron）。
+- 프로젝트: 중국 A주, 홍콩주, 미국주, 일본주, 한국주, 대만주를 다루는 주식 지능형 분석 시스템(데이터 수집 -> 기술/뉴스 분석 -> LLM 분석 -> 보고서 -> 알림).
+- 진입점: `main.py`(분석/CLI), `server.py`(FastAPI), `apps/dsa-web/`(Web), `apps/dsa-desktop/`(Electron).
 
 ```bash
-# 运行
+# 실행
 python main.py [--debug | --dry-run | --stocks 600519,hk00700,AAPL | --market-review | --schedule | --serve | --serve-only | --doctor]
 uvicorn server:app --reload --host 0.0.0.0 --port 8000
 
-# 验证（Windows 运行 ci_gate.sh 需 Git Bash / WSL）
+# 검증 (Windows에서 ci_gate.sh를 실행하려면 Git Bash / WSL 필요)
 ./scripts/ci_gate.sh
 python -m pytest -m "not network"
 python -m py_compile <changed_python_files>
@@ -60,64 +60,64 @@ cd apps/dsa-desktop && npm install && npm run build
 python scripts/check_ai_assets.py
 ```
 
-## 4. 默认工作流
+## 4. 기본 작업 흐름
 
-1. 判断任务类型与改动边界（后端 / API / Web / Desktop / Workflow / Docs / AI 治理），识别高风险区域（配置语义、API/Schema、数据源 fallback、报告结构、认证、调度、发布、桌面启动链路）。
-2. 先读现有实现、配置、测试、工作流与文档，再做最小改动；文档与实际代码冲突时优先信可执行代码。
-3. 按 §5 验证矩阵检查，并按 §8 交付结构输出结果。
+1. 작업 유형과 변경 경계(백엔드 / API / Web / Desktop / Workflow / Docs / AI 거버넌스)를 판단하고, 위험도가 높은 영역(구성 의미, API/Schema, 데이터 소스 fallback, 보고서 구조, 인증, 스케줄링, 릴리스, 데스크톱 시작 흐름)을 식별합니다.
+2. 기존 구현, 구성, 테스트, 워크플로 및 문서를 먼저 읽고 최소한으로 변경합니다. 문서와 실제 코드가 충돌하면 실행 가능한 코드를 기준으로 합니다.
+3. §5 검증 매트릭스에 따라 확인하고 §8 전달 형식으로 결과를 출력합니다.
 
-## 5. 验证矩阵
+## 5. 검증 매트릭스
 
-| CI 作业名 | 来源 | 说明 | 阻断 |
+| CI 작업 이름 | 출처 | 설명 | 차단 여부 |
 | --- | --- | --- | --- |
-| `🔎 Change Detection` | `.github/workflows/ci.yml` | 路径变更检测 | 是 |
-| `ai-governance` | `.github/workflows/ci.yml` | `python scripts/check_ai_assets.py` | 是 |
-| `backend-tests (1/3)`..`(3/3)` | `.github/workflows/ci.yml` | 语法、flake8、确定性检查与 3 分片离线 pytest | 是（触发时） |
-| `docs-contract-tests` | `.github/workflows/ci.yml` | PR 仅改文档/fixture 契约资产时运行引用 docs/fixtures 的测试文件（替代三分片后端全量） | 是（触发时） |
-| `backend-gate` | `.github/workflows/ci.yml` | 汇总前置、后端分片与文档契约测试门禁 | 是 |
-| `docker-build` | `.github/workflows/ci.yml` | Docker 构建与关键模块导入 smoke | 是（触发时） |
-| `web-gate` | `.github/workflows/ci.yml` | `npm run lint` + `npm test` (Vitest) + `npm run build` + Playwright smoke（含浏览器缓存） | 是（触发时） |
-| `desktop-tests` | `.github/workflows/ci.yml` | `apps/dsa-desktop` 单元测试（`npm test`） | 是（触发时） |
-| `site-gate` | `.github/workflows/ci.yml` | `apps/dsa-site` 文档站构建与契约测试 | 是（触发时） |
-| `desktop-futu-package-windows` / `desktop-futu-package-macos` | `.github/workflows/ci.yml` | 桌面端 Futu 打包验证 | 是（触发时） |
-| `ci-gate` | `.github/workflows/ci.yml` | 统一汇聚 PR / `merge_group` / `main` 全链路门禁结果 | 是 |
-| `release` | `.github/workflows/release.yml` | 统一原子发布编排（前置 Gate -> 原生 amd64/arm64 Docker 合并 manifest 与溯源 -> Windows/macOS 打包 -> Release） | tag/手动 |
-| `network-smoke` | `.github/workflows/network-smoke.yml` | `pytest -m network` + `scripts/test.sh quick` | 否 |
-| `pr-review` | `.github/workflows/pr-review.yml` | 手动触发的只读静态检查 + AI 审查 | 否 |
+| `🔎 Change Detection` | `.github/workflows/ci.yml` | 경로 변경 감지 | 예 |
+| `ai-governance` | `.github/workflows/ci.yml` | `python scripts/check_ai_assets.py` | 예 |
+| `backend-tests (1/3)`..`(3/3)` | `.github/workflows/ci.yml` | 구문, flake8, 결정성 검사 및 3개 분할 오프라인 pytest | 실행 시 예 |
+| `docs-contract-tests` | `.github/workflows/ci.yml` | PR이 문서/fixture 계약 자산만 변경할 때 docs/fixtures를 참조하는 테스트 파일 실행(백엔드 3분할 전체 테스트를 대체) | 실행 시 예 |
+| `backend-gate` | `.github/workflows/ci.yml` | 사전 검사, 백엔드 분할 테스트 및 문서 계약 테스트 결과 취합 | 예 |
+| `docker-build` | `.github/workflows/ci.yml` | Docker 빌드 및 주요 모듈 import smoke test | 실행 시 예 |
+| `web-gate` | `.github/workflows/ci.yml` | `npm run lint` + `npm test` (Vitest) + `npm run build` + Playwright smoke test(브라우저 캐시 포함) | 실행 시 예 |
+| `desktop-tests` | `.github/workflows/ci.yml` | `apps/dsa-desktop` 단위 테스트(`npm test`) | 실행 시 예 |
+| `site-gate` | `.github/workflows/ci.yml` | `apps/dsa-site` 문서 사이트 빌드 및 계약 테스트 | 실행 시 예 |
+| `desktop-futu-package-windows` / `desktop-futu-package-macos` | `.github/workflows/ci.yml` | 데스크톱 Futu 패키징 검증 | 실행 시 예 |
+| `ci-gate` | `.github/workflows/ci.yml` | PR / `merge_group` / `main` 전체 파이프라인 게이트 결과 통합 | 예 |
+| `release` | `.github/workflows/release.yml` | 통합 원자적 릴리스 오케스트레이션(사전 Gate -> 네이티브 amd64/arm64 Docker manifest 병합 및 출처 추적 -> Windows/macOS 패키징 -> Release) | tag/수동 |
+| `network-smoke` | `.github/workflows/network-smoke.yml` | `pytest -m network` + `scripts/test.sh quick` | 아니요 |
+| `pr-review` | `.github/workflows/pr-review.yml` | 수동 실행하는 읽기 전용 정적 검사 + AI 검토 | 아니요 |
 
-按改动面执行本地检查：
-- Python 后端：优先 `./scripts/ci_gate.sh`，最低 `python -m py_compile` + 最近确定性测试。
-- Web / Desktop：Web 执行 `npm run lint && npm run build`；Desktop 先构建 Web 再构建 Electron，受平台限制未验证项须明确写出。
-- API / Schema / 认证：后端验证 + 受影响客户端构建，并明确写出字段/会话兼容性影响。
-- AI 治理与文档：治理资产改动须跑 `python scripts/check_ai_assets.py`；纯文档改动需核对命令与文件名与仓库一致。
-- 网络或三方依赖：先跑离线/确定性检查，确认 timeout、retry、fallback 与降级路径，未做在线验证须说明原因。
+변경 범위에 따라 로컬 검사를 수행합니다.
+- Python 백엔드: `./scripts/ci_gate.sh`를 우선 실행합니다. 최소 검증은 `python -m py_compile` + 관련 결정성 테스트입니다.
+- Web / Desktop: Web은 `npm run lint && npm run build`를 실행합니다. Desktop은 먼저 Web을 빌드한 뒤 Electron을 빌드합니다. 플랫폼 제약으로 검증하지 못한 항목은 명시합니다.
+- API / Schema / 인증: 백엔드 검증과 영향받는 클라이언트 빌드를 수행하고 필드/세션 호환성 영향을 명시합니다.
+- AI 거버넌스 및 문서: 거버넌스 자산을 변경하면 `python scripts/check_ai_assets.py`를 실행합니다. 문서만 변경한 경우 명령어와 파일명이 저장소와 일치하는지 확인합니다.
+- 네트워크 또는 서드파티 의존성: 오프라인/결정성 검사를 먼저 실행하고 timeout, retry, fallback 및 성능 저하 경로를 확인합니다. 온라인 검증을 하지 않았다면 이유를 명시합니다.
 
-## 6. 稳定性护栏
+## 6. 안정성 보호 원칙
 
-- 配置：新配置优先做到“不配置也可运行，配置后增强能力”，避免叠加互斥开关。
-- 数据源与通知：单一数据源或单一通知渠道失败不应拖垮整个分析主流程（除非明确要求 fail-fast）。
-- 客户端兼容：改 API / Schema / 认证 / 报告载荷时优先追加字段、保留旧字段或提供兼容层，同步评估 Web 与 Desktop。
-- `EXTRACT_PROMPT`：修改 `src/services/image_stock_extractor.py` 中 `EXTRACT_PROMPT` 时，PR 描述须附完整最新 prompt。
-- 发布：自动 tag 默认 opt-in（仅 commit title 含 `#patch` / `#minor` / `#major` 触发）；手动 tag 须用 annotated tag。
+- 구성: 새 구성은 “설정하지 않아도 실행 가능하고, 설정하면 기능이 향상되는” 방식으로 설계하며 상호 배타적인 옵션을 누적하지 않습니다.
+- 데이터 소스 및 알림: 단일 데이터 소스나 알림 채널의 실패가 전체 분석 흐름을 중단시키지 않아야 합니다(명시적으로 fail-fast를 요구한 경우 제외).
+- 클라이언트 호환성: API / Schema / 인증 / 보고서 payload를 변경할 때 필드를 추가하거나 기존 필드를 유지하거나 호환 계층을 제공하는 것을 우선하며 Web과 Desktop 영향도 평가합니다.
+- `EXTRACT_PROMPT`: `src/services/image_stock_extractor.py`의 `EXTRACT_PROMPT`를 변경하면 PR 설명에 최신 전체 prompt를 첨부해야 합니다.
+- 릴리스: 자동 tag는 기본적으로 opt-in입니다(commit title에 `#patch` / `#minor` / `#major`가 포함된 경우에만 실행). 수동 tag는 annotated tag를 사용해야 합니다.
 
-## 7. Issue / PR / Skill 工作流
+## 7. Issue / PR / Skill 작업 흐름
 
-- 仓库内置 skill：`.agents/skills/analyze-pr/SKILL.md`、`.agents/skills/analyze-issue/SKILL.md`、`.agents/skills/fix-issue/SKILL.md`；`.claude/skills/` 保留同步副本，兼容 Claude Code。
-- 每次 PR 创建/更新、PR 审查或 Issue 分析前，必须先刷新基线：检查 `git status --short` 并执行 `git fetch --all --prune`；**仅当**工作区干净且当前分支可 fast-forward 时执行 `git pull --ff-only`。否则不得强行切分支、stash、reset 或覆盖本地状态，改用已 fetch 的远端 refs/PR head 分析并记录本地 HEAD 与远端基线。
-- 除上述安全 fast-forward 同步外，不得未经确认执行 `git pull`、`git push`、`git tag`、`gh pr create/merge/close`。
-- PR 审查遵循 `.agents/skills/analyze-pr/SKILL.md`（文件覆盖账本 + 14 维影响面清单 + 因果链 + 描述与 diff 核对）。
-- **合入阻断条件**（仅限以下情形；§0 的产品减法/必要性评估属于维护者取舍建议，不单独作为硬阻断）：
-  - 正确性或安全性问题
-  - 阻断型 CI 未通过
-  - PR 描述与实际 diff 存在实质性矛盾
-  - 存在不可逆变更（持久化/配置自动改写/外部状态写入/发布策略）但未说明恢复路径
-  - 反复出现未收敛的契约漂移、补丁堆叠或验证证据失真
+- 저장소 내장 skill: `.agents/skills/analyze-pr/SKILL.md`, `.agents/skills/analyze-issue/SKILL.md`, `.agents/skills/fix-issue/SKILL.md`. `.claude/skills/`에는 Claude Code 호환용 동기화 사본을 유지합니다.
+- PR 생성/갱신, PR 검토 또는 Issue 분석 전에 기준선을 갱신해야 합니다. `git status --short`를 확인하고 `git fetch --all --prune`을 실행합니다. 작업 트리가 깨끗하고 현재 브랜치가 fast-forward 가능한 경우에만 `git pull --ff-only`를 실행합니다. 그렇지 않으면 브랜치를 강제로 전환하거나 stash, reset, 로컬 상태 덮어쓰기를 하지 않습니다. 이미 fetch된 원격 refs/PR head를 사용해 분석하고 로컬 HEAD와 원격 기준선을 기록합니다.
+- 위의 안전한 fast-forward 동기화를 제외하고는 확인 없이 `git pull`, `git push`, `git tag`, `gh pr create/merge/close`를 실행하지 않습니다.
+- PR 검토는 `.agents/skills/analyze-pr/SKILL.md`를 따릅니다(파일 범위 장부 + 14개 영향 영역 목록 + 인과 관계 + 설명과 diff 대조).
+- **병합 차단 조건**(다음 경우에만 해당하며, §0의 제품 덜어내기/필요성 평가는 유지관리자의 선택을 위한 권고로서 단독 차단 조건이 아닙니다):
+  - 정확성 또는 보안 문제
+  - 차단 대상 CI 실패
+  - PR 설명과 실제 diff 사이의 중대한 불일치
+  - 지속 데이터/구성 자동 변경/외부 상태 쓰기/릴리스 정책 등 되돌릴 수 없는 변경이 있으나 복구 경로를 설명하지 않은 경우
+  - 수렴되지 않은 계약 불일치, 패치 누적 또는 검증 증거 왜곡이 반복되는 경우
 
-## 8. 默认交付结构
+## 8. 기본 전달 형식
 
-交付结果直接聚焦事实与影响，禁止空泛套话：
-- `改了什么`（新增文件 vs 修改的既有运行时文件，带 `path:line`）
-- `行为变化`（改前 vs 改后，谁会感知）
-- `影响面`（是否涉及配置/环境变量、API/CLI、UI/Web/Desktop、报告/通知、CI/Docker）
-- `验证情况与未验证项`
-- `不可逆变更`（仅在存在持久化/配置迁移/外部状态写入时展开恢复路径；否则写“无”）
+전달 결과는 사실과 영향에 집중하고 막연한 표현은 피합니다.
+- `변경 내용`(신규 파일과 수정된 기존 런타임 파일을 구분하고 `path:line` 표기)
+- `동작 변화`(변경 전과 변경 후, 영향을 받는 사용자)
+- `영향 범위`(구성/환경 변수, API/CLI, UI/Web/Desktop, 보고서/알림, CI/Docker 관련 여부)
+- `검증 결과 및 미검증 항목`
+- `되돌릴 수 없는 변경`(지속 데이터/구성 마이그레이션/외부 상태 쓰기가 있는 경우에만 복구 경로를 설명하고, 없으면 “없음”으로 기재)

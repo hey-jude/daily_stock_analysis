@@ -271,7 +271,7 @@ class YfinanceFetcher(BaseFetcher):
             df = self._clamp_to_end_date(df, end_date)
 
             if df.empty:
-                raise DataFetchError(f"Yahoo Finance 未查询到 {stock_code} 的数据")
+                raise DataFetchError(f"Yahoo Finance에서 {stock_code}의 데이터를 찾지 못했습니다")
 
             return df
 

@@ -908,7 +908,7 @@ class DataFetcherManager:
 
     @staticmethod
     def _daily_source_unavailable_error(fetcher: BaseFetcher) -> str:
-        return f"[{fetcher.name}] (CircuitOpen) 数据源短期熔断"
+        return f"[{fetcher.name}] (CircuitOpen) 데이터 소스 단기 차단"
 
     @classmethod
     def _record_daily_source_success(cls, fetcher: BaseFetcher, market: str) -> None:
@@ -2074,8 +2074,8 @@ class DataFetcherManager:
         total_fetchers = len(fetchers)
 
         if total_fetchers == 0:
-            market_label = "美股指数" if is_us_index else "美股" if is_us else "港股" if is_hk else "台股" if is_tw else "A股"
-            error_summary = f"{market_label} {stock_code} 获取失败:\n暂无可用数据源"
+            market_label = "미국 지수" if is_us_index else "미국 주식" if is_us else "홍콩 주식" if is_hk else "대만 주식" if is_tw else "A주"
+            error_summary = f"{market_label} {stock_code} 조회 실패:\n사용 가능한 데이터 소스가 없습니다"
             logger.error(
                 "[data source exhausted] %s fetch failed: no available data source",
                 stock_code,
@@ -2103,7 +2103,7 @@ class DataFetcherManager:
             # 单项调整(如 YFINANCE_PRIORITY=0)即时生效;指数/Longbridge preferred 的锚定首选不被普通优先级覆盖
             pin_first = bool(is_us_index or prefer_lb)
             source_order = self._order_us_sources_by_priority(source_order, pin_first=pin_first)
-            market_label = "美股指数" if is_us_index else "美股"
+            market_label = "미국 지수" if is_us_index else "미국 주식"
             log_market_label = "US index" if is_us_index else "US"
 
             for order_index, src_name in enumerate(source_order):
@@ -2191,7 +2191,7 @@ class DataFetcherManager:
                         errors.append(error_msg)
                     break
 
-            error_summary = f"{market_label} {stock_code} 获取失败:\n" + "\n".join(errors)
+            error_summary = f"{market_label} {stock_code} 조회 실패:\n" + "\n".join(errors)
             elapsed = time.time() - request_start
             logger.error(
                 "[data source exhausted] %s fetch failed: elapsed=%.2fs, error_count=%d",
@@ -2285,7 +2285,7 @@ class DataFetcherManager:
                 continue
         
         # 所有数据源都失败
-        error_summary = f"所有数据源获取 {stock_code} 失败:\n" + "\n".join(errors)
+        error_summary = f"모든 데이터 소스에서 {stock_code} 조회 실패:\n" + "\n".join(errors)
         elapsed = time.time() - request_start
         logger.error(
             "[data source exhausted] %s fetch failed: elapsed=%.2fs, error_count=%d",

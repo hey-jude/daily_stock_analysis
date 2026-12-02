@@ -117,7 +117,7 @@ class TossinvestFetcher(BaseFetcher):
             name=str(data.get("name") or ""),
             source=RealtimeSource.TOSSINVEST,
             market="kr" if _is_kr_market(stock_code) else "us",
-            currency=str(data.get("currency") or "KRW"),
+            currency=str(data.get("currency") or ("KRW" if _is_kr_market(stock_code) else "USD")),
             price=price,
             change_pct=change_rate * 100 if change_rate is not None else None,
             change_amount=safe_float(data.get("change")),

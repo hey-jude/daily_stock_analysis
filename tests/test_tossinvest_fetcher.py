@@ -75,6 +75,10 @@ class TestTossinvestQuoteMapping(unittest.TestCase):
         # CLI 조회 시각은 체결 시각이 아니므로 신선도 판정에 쓰지 않는다.
         self.assertIsNone(quote.provider_timestamp)
 
+    def test_defaults_missing_korean_currency_to_krw(self):
+        quote = TossinvestFetcher._to_quote("005930.KS", {"last": 100})
+        self.assertEqual(quote.currency, "KRW")
+
     def test_ignores_non_korean_symbols(self):
         fetcher = TossinvestFetcher(cli_path="/usr/local/bin/tossctl")
         with patch("data_provider.tossinvest_fetcher.subprocess.run") as run:
@@ -93,6 +97,10 @@ class TestTossinvestQuoteMapping(unittest.TestCase):
         self.assertEqual(quote.market, "us")
         self.assertEqual(quote.currency, "USD")
         self.assertEqual(quote.price, 351.2)
+
+    def test_defaults_missing_us_currency_to_usd(self):
+        quote = TossinvestFetcher._to_quote("AAPL", {"last": 351.2})
+        self.assertEqual(quote.currency, "USD")
 
     def test_ignores_us_index_and_option_symbols(self):
         fetcher = TossinvestFetcher(cli_path="/usr/local/bin/tossctl")
@@ -176,6 +184,31 @@ class TestKoreanRealtimeRouting(unittest.TestCase):
         self.assertEqual(quote.high, 179900)
         self.assertEqual(toss.calls, 1)
         self.assertEqual(yfinance.calls, 1)
+
+    @patch("src.config.get_config")
+    def test_clears_stale_change_when_previous_close_is_missing_or_zero(self, mock_get_config):
+        mock_get_config.return_value = SimpleNamespace(
+            enable_realtime_quote=True,
+            realtime_cache_ttl=600,
+        )
+        for pre_close in (None, 0):
+            with self.subTest(pre_close=pre_close):
+                live = UnifiedRealtimeQuote(
+                    code="005930.KS", source=RealtimeSource.TOSSINVEST, market="kr",
+                    currency="KRW", price=170000,
+                )
+                base = UnifiedRealtimeQuote(
+                    code="005930.KS", source=RealtimeSource.FALLBACK, market="kr",
+                    currency="KRW", price=169000, pre_close=pre_close,
+                    change_pct=-10.77, change_amount=-20400,
+                )
+                manager = DataFetcherManager(fetchers=[
+                    _DummyFetcher("TossinvestFetcher", live),
+                    _DummyFetcher("YfinanceFetcher", base),
+                ])
+                quote = manager.get_realtime_quote("005930.KS")
+                self.assertIsNone(quote.change_amount)
+                self.assertIsNone(quote.change_pct)
 
     @patch("src.config.get_config")
     def test_uses_toss_price_when_yfinance_fails(self, mock_get_config):

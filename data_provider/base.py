@@ -3140,9 +3140,12 @@ class DataFetcherManager:
             base_quote.name = live_quote.name
         if not base_quote.currency and live_quote.currency:
             base_quote.currency = live_quote.currency
-        if base_quote.pre_close:
+        if base_quote.pre_close is not None and base_quote.pre_close > 0:
             base_quote.change_amount = live_quote.price - base_quote.pre_close
             base_quote.change_pct = base_quote.change_amount / base_quote.pre_close * 100
+        else:
+            base_quote.change_amount = None
+            base_quote.change_pct = None
         return base_quote
 
     def _supplement_quote(self, stock_code: str, primary_quote, fetcher_name: str, **kw):

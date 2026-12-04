@@ -45,6 +45,7 @@ import { getParsedApiError, toApiErrorMessage, type ParsedApiError } from '../ap
 import { useUiLanguage } from '../contexts/UiLanguageContext';
 import { formatUiText, type UiLanguage } from '../i18n/uiText';
 import { SCREENING_TEXT, screeningText, type ScreeningTextKey } from '../locales/screening';
+import { localizeScreeningStrategy } from '../locales/chatStrategies';
 import { SCREENING_QUANT_TEXT } from '../locales/screeningQuantText';
 import {
   CandidateComparisonMatrix,
@@ -65,7 +66,7 @@ import {
 import { AppPage, Button, InlineAlert, Select } from '../components/common';
 import { Tooltip } from '../components/common/Tooltip';
 
-const MARKET_IDS = ['cn'];
+const MARKET_IDS = ['cn', 'us'];
 const SCREEN_TASK_STORAGE_KEY = 'dsa.screening.activeScreenTask.v1';
 const SCREEN_TASK_POLL_INTERVAL_MS = 2000;
 const CUSTOM_STRATEGY_OPTION_VALUE = '__custom_strategy__';
@@ -122,8 +123,11 @@ const formatHistoryStrategyName = (language: UiLanguage, strategyId: string, str
   return matched?.name || matched?.title || strategyId || SCREENING_TEXT[language].unknownStrategy;
 };
 
-const formatHistoryMarketLabel = (language: UiLanguage, marketId: string | null | undefined): string =>
-  marketId === 'cn' ? SCREENING_TEXT[language].marketA : marketId || 'cn';
+const formatHistoryMarketLabel = (language: UiLanguage, marketId: string | null | undefined): string => {
+  if (marketId === 'cn') return SCREENING_TEXT[language].marketA;
+  if (marketId === 'us') return SCREENING_TEXT[language].marketUs;
+  return marketId || 'cn';
+};
 
 const readPersistedScreenTask = (): PersistedScreenTask | null => {
   if (typeof window === 'undefined') {
@@ -915,7 +919,7 @@ const formatScreenTaskMessage = (language: UiLanguage, message: string | null | 
 };
 
 const StockScreeningPage: React.FC = () => {
-  const { language } = useUiLanguage();
+  const { language, uiLanguage } = useUiLanguage();
   const navigate = useNavigate();
   const [restoredTask] = useState<PersistedScreenTask | null>(() => readPersistedScreenTask());
   const [statusState, setStatusState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -954,6 +958,11 @@ const StockScreeningPage: React.FC = () => {
   // 为 true 时 loadStrategies 跳过“不在列表则回退第一项”的归一化，
   // 防止迟到的 /strategies 响应把历史上下文改写回默认策略。
   const historyContextStrategyRef = useRef(false);
+  // Latest market for loadStrategies, which must not re-run on market changes.
+  const marketRef = useRef(market);
+  useEffect(() => {
+    marketRef.current = market;
+  }, [market]);
   const [loadingStrategies, setLoadingStrategies] = useState(false);
   const [error, setError] = useScreeningMessage(language);
   const [strategyLoadError, setStrategyLoadError] = useScreeningMessage(language);
@@ -967,7 +976,23 @@ const StockScreeningPage: React.FC = () => {
 
   const copy = SCREENING_TEXT[language];
   const qcopy = SCREENING_QUANT_TEXT[language];
-  const selectedStrategy = useMemo(() => strategies.find((item) => item.id === strategy), [strategies, strategy]);
+  const displayStrategies = useMemo(
+    () => strategies.map((item) => localizeScreeningStrategy(item, uiLanguage)),
+    [strategies, uiLanguage],
+  );
+  // Only offer strategies that declare the selected market. Strategies without a
+  // scope stay visible for backward compatibility with older custom YAML.
+  const strategiesInScope = useMemo(
+    () => displayStrategies.filter((item) => {
+      const scope = item.marketScope;
+      return !scope || scope.length === 0 || scope.includes(market);
+    }),
+    [displayStrategies, market],
+  );
+  const selectedStrategy = useMemo(
+    () => displayStrategies.find((item) => item.id === strategy),
+    [displayStrategies, strategy],
+  );
   const selectedStrategyTitle = selectedStrategy?.name || selectedStrategy?.title || copy.customStrategy;
   const selectedStrategyTag = formatStrategyCategory(language,
     selectedStrategy?.category || selectedStrategy?.tag || selectedStrategy?.tags?.[0],
@@ -1224,9 +1249,16 @@ const StockScreeningPage: React.FC = () => {
       // 历史 run 的自定义/下线策略不在当前列表属预期行为，不做“回退第一项”的归一化，
       // 否则迟到的策略列表会把刚恢复好的上下文改写回默认策略。
       if (loadedStrategies.length > 0 && !historyContextStrategyRef.current) {
-        setStrategy((currentStrategy) =>
-          loadedStrategies.some((item) => item.id === currentStrategy) ? currentStrategy : loadedStrategies[0].id,
-        );
+        setStrategy((currentStrategy) => {
+          if (loadedStrategies.some((item) => item.id === currentStrategy)) {
+            return currentStrategy;
+          }
+          const inScope = loadedStrategies.find((item) => {
+            const scope = item.marketScope;
+            return !scope || scope.length === 0 || scope.includes(marketRef.current);
+          });
+          return (inScope ?? loadedStrategies[0]).id;
+        });
       }
     } catch (err) {
       setStrategies([]);
@@ -1579,6 +1611,19 @@ const StockScreeningPage: React.FC = () => {
       clearScreeningResults();
     }
     setMarket(nextMarket);
+    setStrategy((current) => {
+      const currentItem = strategies.find((item) => item.id === current);
+      const scope = currentItem?.marketScope;
+      // Custom strategies (not in the catalog) and unscoped strategies stay as-is.
+      if (!currentItem || !scope || scope.length === 0 || scope.includes(nextMarket)) {
+        return current;
+      }
+      const nextItem = strategies.find((item) => {
+        const nextScope = item.marketScope;
+        return !nextScope || nextScope.length === 0 || nextScope.includes(nextMarket);
+      });
+      return nextItem?.id ?? current;
+    });
   };
 
   const handleMaxResultsChange = (nextMaxResults: number) => {
@@ -1980,7 +2025,7 @@ const StockScreeningPage: React.FC = () => {
               disabled={loading || loadingStrategies}
               placeholder=""
               options={[
-                ...strategies.map((item) => ({
+                ...strategiesInScope.map((item) => ({
                   value: item.id,
                   label: item.name || item.title || item.id,
                 })),
@@ -2421,7 +2466,7 @@ const StockScreeningPage: React.FC = () => {
               >
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-semibold text-foreground">
-                    {formatHistoryStrategyName(language, run.strategy, strategies)}
+                    {formatHistoryStrategyName(language, run.strategy, displayStrategies)}
                     <span className="ml-2 text-xs font-normal text-secondary-text">
                       {formatHistoryMarketLabel(language, run.market)}
                     </span>

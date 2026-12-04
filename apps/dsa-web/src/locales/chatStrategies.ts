@@ -24,6 +24,85 @@ const koreanStrategies: Record<string, Pick<SkillInfo, 'name' | 'description'> &
   vcp_breakout: { sourceName: 'VCP 波动收敛突破', name: 'VCP 변동성 수축 돌파', description: '미너비니 변동성 수축 패턴을 기반으로 정배열 종목 가운데 변동폭과 거래량이 단계적으로 줄며 고점 부근에서 돌파를 준비하는 강세 종목을 선별합니다.' },
 };
 
+// Screening strategies (src/services/screening/strategies/*.yaml) have their own
+// display names and descriptions, so they are not reused from the agent skills above.
+// sourceName/sourceDescription mirror the bundled YAML so a user override keeps its text.
+type KoreanScreeningStrategy = {
+  sourceName: string;
+  sourceDescription: string;
+  name: string;
+  description: string;
+};
+
+const koreanScreeningStrategies: Record<string, KoreanScreeningStrategy> = {
+  balanced_alpha: {
+    sourceName: '均衡多因子',
+    sourceDescription: '综合估值、资金、动量、稳定性的通用候选发现策略',
+    name: '균형 멀티팩터',
+    description: '밸류에이션, 수급, 모멘텀, 안정성을 종합해 후보를 발굴하는 범용 전략입니다.',
+  },
+  blue_chip_income: {
+    sourceName: '蓝筹收益质量',
+    sourceDescription: '面向高流动性大盘蓝筹的收益质量候选，强调合理估值、稳定成交和防守型持有体验',
+    name: '대형 우량주 수익 품질',
+    description: '유동성이 높은 대형 우량주를 대상으로 합리적 밸류에이션, 안정적 거래, 방어적 보유를 중시합니다.',
+  },
+  capital_heat: {
+    sourceName: '资金热度',
+    sourceDescription: '资金活跃、量价同步但未极端过热的短线候选',
+    name: '자금 열기',
+    description: '자금 유입이 활발하고 가격과 거래량이 동반되지만 과열되지 않은 단기 후보입니다.',
+  },
+  dual_low: {
+    sourceName: '双低选股',
+    sourceDescription: '偏稳健的低估值筛选策略，叠加当日活跃度与形态确认，避免长期只命中静态低估值票',
+    name: '더블 로우',
+    description: '저평가 종목에 당일 활성도와 패턴 확인을 더해 정적인 저평가주만 반복 선별되지 않도록 하는 안정형 전략입니다.',
+  },
+  low_volatility_quality: {
+    sourceName: '低波质量',
+    sourceDescription: '偏防守的质量型候选，优先选择波动较低、回撤浅、估值不过热且数据质量可靠的股票',
+    name: '저변동성 품질',
+    description: '변동성과 낙폭이 작고 밸류에이션이 과열되지 않으며 데이터 품질이 안정적인 방어형 후보를 우선합니다.',
+  },
+  momentum_quality: {
+    sourceName: '趋势质量',
+    sourceDescription: '兼顾趋势确认和基本面质量的中线候选发现',
+    name: '추세 품질',
+    description: '추세 확인과 기본적 품질을 함께 보는 중기 후보 발굴 전략입니다.',
+  },
+  oversold_reversal: {
+    sourceName: '超跌反转',
+    sourceDescription: '跌幅可控、流动性仍在、具备修复观察价值的反转候选',
+    name: '과매도 반등',
+    description: '낙폭이 통제 가능하고 유동성이 남아 있으며 회복을 관찰할 가치가 있는 반전 후보입니다.',
+  },
+  quality_value: {
+    sourceName: '稳健价值',
+    sourceDescription: '估值合理、流动性充足、波动不过热，并要求有温和活跃度确认的稳健候选',
+    name: '안정 가치',
+    description: '밸류에이션이 합리적이고 유동성이 충분하며 과열되지 않은 가운데 완만한 활성도 확인을 요구합니다.',
+  },
+  shrink_pullback: {
+    sourceName: '缩量回踩',
+    sourceDescription: '上升趋势中缩量回踩均线支撑，趋势延续的入场机会',
+    name: '거래량 감소 눌림목',
+    description: '상승 추세에서 거래량이 줄며 이동평균선 지지로 눌림목을 만드는 진입 기회입니다.',
+  },
+  volume_breakout: {
+    sourceName: '放量突破',
+    sourceDescription: '成交量放大突破关键阻力位，趋势启动信号',
+    name: '거래량 돌파',
+    description: '거래량이 늘며 핵심 저항선을 돌파하는 추세 시작 신호입니다.',
+  },
+  us_quality_value: {
+    sourceName: '美股价值质量',
+    sourceDescription: '面向美股大盘的估值与质量候选，强调合理估值、流动性与稳定性',
+    name: '미국 가치 품질',
+    description: '미국 대형주를 대상으로 합리적 밸류에이션, 유동성, 안정성을 함께 보는 가치·품질 후보 전략입니다.',
+  },
+};
+
 const isChineseCopy = (value: string): boolean =>
   /\p{Script=Han}/u.test(value) && !/\p{Script=Hangul}/u.test(value);
 
@@ -49,5 +128,23 @@ export function localizeChatStrategy(skill: SkillInfo, language: UiLanguagePrefe
     ...skill,
     name,
     description: isChineseCopy(skill.description) ? copy.description : skill.description,
+  };
+}
+
+type LocalizableStrategy = { id: string; name: string; description: string };
+
+export function localizeScreeningStrategy<T extends LocalizableStrategy>(
+  strategy: T,
+  language: UiLanguagePreference,
+): T {
+  if (language !== 'ko') return strategy;
+  const copy = koreanScreeningStrategies[strategy.id];
+  if (!copy) return strategy;
+  // Translate each field only while it still matches the bundled YAML copy, so
+  // user overrides survive and an overridden name does not block the description.
+  return {
+    ...strategy,
+    name: strategy.name === copy.sourceName ? copy.name : strategy.name,
+    description: strategy.description === copy.sourceDescription ? copy.description : strategy.description,
   };
 }

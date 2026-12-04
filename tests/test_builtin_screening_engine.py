@@ -31,6 +31,8 @@ SCREENING_ROOT = REPO_ROOT / "src" / "services" / "screening"
 # bundled-engine derivation notice does not apply to these files. Keep
 # this list explicit — anything not listed here is still checked.
 ORIGINAL_SCREENING_FILES = frozenset({"factor_mapping.py"})
+# Original strategy YAML written for this repo, not derived from AlphaSift.
+ORIGINAL_STRATEGY_FILES = frozenset({"us_quality_value.yaml"})
 
 
 def test_screening_modelflare_channel_uses_shared_default_endpoint() -> None:
@@ -99,6 +101,8 @@ def test_bundled_engine_keeps_source_and_license_notices() -> None:
     for path in derived_files:
         if path.name in ORIGINAL_SCREENING_FILES:
             continue
+        if path.name in ORIGINAL_STRATEGY_FILES:
+            continue
         source = path.read_text(encoding="utf-8")
         assert f"Derived from AlphaSift revision {REFERENCE_REVISION}." in source
 
@@ -116,9 +120,23 @@ def test_bundled_strategies_are_loaded_from_the_internal_package() -> None:
         "oversold_reversal",
         "quality_value",
         "shrink_pullback",
+        "us_quality_value",
         "volume_breakout",
     }
     assert strategies["dual_low"].screening.factor_weights["value"] < 0.40
+    assert strategies["us_quality_value"].screening.market_scope == ["us"]
+
+
+def test_us_quality_value_strategy_is_snapshot_only_and_us_scoped() -> None:
+    from src.services.screening.filter import requires_daily_features
+
+    strategies = load_all_strategies(SCREENING_ROOT / "strategies")
+    strategy = strategies["us_quality_value"]
+
+    assert strategy.screening.enabled is True
+    assert strategy.screening.market_scope == ["us"]
+    assert requires_daily_features(strategy.screening.hard_filters) is False
+    assert strategy.screening.hard_filters.exclude_st is False
 
 
 def test_list_strategies_preserves_legacy_strategies_dir_override() -> None:

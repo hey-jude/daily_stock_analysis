@@ -1119,7 +1119,7 @@ describe('StockScreeningPage', () => {
     expect(await screen.findByText('选股已开启')).toBeInTheDocument();
 
     const marketSelect = screen.getByLabelText('市场') as HTMLSelectElement;
-    expect(Array.from(marketSelect.options).map((option) => option.value)).toEqual(['cn']);
+    expect(Array.from(marketSelect.options).map((option) => option.value)).toEqual(['cn', 'us']);
 
     const strategySelect = screen.getByLabelText('策略') as HTMLSelectElement;
     expect(Array.from(strategySelect.options).map((option) => option.textContent)).toEqual([
@@ -1143,6 +1143,42 @@ describe('StockScreeningPage', () => {
       strategy: 'shrink_pullback',
       maxResults: 3,
     });
+  });
+
+  it('filters strategies by the selected market and switches to a market strategy', async () => {
+    getStrategies.mockResolvedValueOnce({
+      enabled: true,
+      strategies: [
+        { id: 'dual_low', name: '双低选股', description: 'desc', category: '价值', marketScope: ['cn'] },
+        { id: 'us_quality_value', name: '美股价值质量', description: 'desc', category: '质量', marketScope: ['us'] },
+      ],
+      strategyCount: 2,
+    });
+    getScreeningStatus.mockResolvedValueOnce({
+      enabled: true,
+      available: true,
+    });
+    screenStocks.mockResolvedValue({ enabled: true, candidates: [], candidateCount: 0 });
+
+    render(<StockScreeningPage />);
+
+    expect(await screen.findByText('选股已开启')).toBeInTheDocument();
+
+    const marketSelect = screen.getByLabelText('市场') as HTMLSelectElement;
+    const strategySelect = screen.getByLabelText('策略') as HTMLSelectElement;
+
+    expect(Array.from(strategySelect.options).map((option) => option.value)).toEqual([
+      'dual_low',
+      '__custom_strategy__',
+    ]);
+
+    fireEvent.change(marketSelect, { target: { value: 'us' } });
+
+    expect(Array.from(strategySelect.options).map((option) => option.value)).toEqual([
+      'us_quality_value',
+      '__custom_strategy__',
+    ]);
+    expect(strategySelect).toHaveValue('us_quality_value');
   });
 
   it('clears previous screening candidates when strategy changes', async () => {
@@ -1358,6 +1394,37 @@ describe('StockScreeningPage', () => {
     expect(screen.queryByText(language === 'zh' ? '选股运行中' : 'Screening in progress')).not.toBeInTheDocument();
     // 不可恢复分支必须清理持久化恢复状态，避免刷新后反复恢复同一条失效任务
     expect(window.sessionStorage.getItem('dsa.screening.activeScreenTask.v1')).toBeNull();
+    localStorage.removeItem('dsa.uiLanguage');
+  });
+
+  it('shows Korean screening strategy names and descriptions in Korean UI', async () => {
+    localStorage.setItem('dsa.uiLanguage', 'ko');
+    getScreeningStatus.mockResolvedValue({
+      enabled: true,
+      available: true,
+    });
+    getStrategies.mockResolvedValueOnce({
+      enabled: true,
+      strategies: [
+        {
+          id: 'dual_low',
+          name: '双低选股',
+          title: '双低选股',
+          description: '偏稳健的低估值筛选策略，叠加当日活跃度与形态确认，避免长期只命中静态低估值票',
+          category: 'value',
+          tag: 'value',
+          tags: ['value'],
+          marketScope: ['cn'],
+        },
+      ],
+      strategyCount: 1,
+    });
+
+    render(<UiLanguageProvider><StockScreeningPage /></UiLanguageProvider>);
+
+    expect((await screen.findAllByText('더블 로우')).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/저평가 종목에 당일 활성도/)).toBeInTheDocument();
+    expect(screen.queryByText('双低选股')).not.toBeInTheDocument();
     localStorage.removeItem('dsa.uiLanguage');
   });
 

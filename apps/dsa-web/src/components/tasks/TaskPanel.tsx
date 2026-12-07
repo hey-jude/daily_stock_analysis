@@ -38,9 +38,12 @@ const TaskItem: React.FC<TaskItemProps> = ({ task, localizedStockName, onOpenRun
   const progress = Math.max(0, Math.min(100, task.progress || 0));
   const traceId = (task.traceId || '').trim();
   const displayTitle = task.stockCode === 'market_review' && (!task.stockName || task.stockName === '大盘复盘')
-    ? t('home.marketReview')
-    : (task.stockName || task.stockCode);
-  const localizedMessage = localizeMarketReviewStageMessage(task.message, language);
+    ? localizeTaskCopy(t('home.marketReview'), uiLanguage)
+    : taskName;
+  const localizedMessage = localizeTaskCopy(
+    localizeMarketReviewStageMessage(task.message, uiLanguage),
+    uiLanguage,
+  );
   const requestedPhaseLabel = getRequestedPhaseLabel(task.analysisPhase, language);
   const requestedPhaseVariant = task.analysisPhase === 'auto' ? 'default' : 'info';
 

@@ -50,7 +50,16 @@ function formatDateTime(value: string, language: UiLanguage): string {
   }).format(date);
 }
 
-function getCallTypeLabel(callType: string, t: Translate): string {
+const CALL_TYPE_LABEL_KO: Record<string, string> = {
+  agent_analysis: 'Agent 분석',
+  screening: '종목 스크리닝',
+  vision: '이미지 인식',
+};
+
+function getCallTypeLabel(callType: string, t: Translate, uiLanguage?: string): string {
+  if (uiLanguage === 'ko' && CALL_TYPE_LABEL_KO[callType]) {
+    return CALL_TYPE_LABEL_KO[callType];
+  }
   const key = CALL_TYPE_LABEL_KEYS[callType];
   return key ? t(key) : t('usage.callType.unknown', { type: callType || '-' });
 }
@@ -103,7 +112,7 @@ const ModelUsageCard: React.FC<{ model: UsageModelBreakdown; language: UiLanguag
 };
 
 const TokenUsagePage: React.FC = () => {
-  const { language, t } = useUiLanguage();
+  const { language, uiLanguage, t } = useUiLanguage();
   const [period, setPeriod] = useState<UsagePeriod>('month');
   const [dashboard, setDashboard] = useState<UsageDashboard | null>(null);
   const [error, setError] = useState<ParsedApiError | null>(null);
@@ -224,7 +233,7 @@ const TokenUsagePage: React.FC = () => {
                       {dashboard.byCallType.map((item) => (
                         <div key={item.callType}>
                           <div className="flex items-center justify-between gap-3 text-sm">
-                            <span className="font-medium text-foreground">{getCallTypeLabel(item.callType, t)}</span>
+                            <span className="font-medium text-foreground">{getCallTypeLabel(item.callType, t, uiLanguage)}</span>
                             <span className="text-secondary-text">{formatNumber(item.totalTokens, language)} tokens</span>
                           </div>
                           <div className="mt-2 h-2 overflow-hidden rounded-full bg-border/70">
@@ -273,7 +282,7 @@ const TokenUsagePage: React.FC = () => {
                       {dashboard.recentCalls.length ? dashboard.recentCalls.map((item) => (
                         <tr key={item.id} className="hover:bg-hover/60">
                           <td className="whitespace-nowrap px-4 py-3 text-secondary-text">{formatDateTime(item.calledAt, language)}</td>
-                          <td className="whitespace-nowrap px-4 py-3 text-foreground">{getCallTypeLabel(item.callType, t)}</td>
+                          <td className="whitespace-nowrap px-4 py-3 text-foreground">{getCallTypeLabel(item.callType, t, uiLanguage)}</td>
                           <td className="min-w-56 px-4 py-3">
                             <div className="max-w-[18rem] truncate font-medium text-foreground">{item.model}</div>
                             {item.stockCode ? <div className="text-xs text-secondary-text">{item.stockCode}</div> : null}

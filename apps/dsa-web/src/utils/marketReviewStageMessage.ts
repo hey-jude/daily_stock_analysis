@@ -1,4 +1,4 @@
-import { UI_TEXT, type UiLanguage, type UiTextKey } from '../i18n/uiText';
+import { UI_TEXT, type UiLanguagePreference, type UiTextKey } from '../i18n/uiText';
 
 type MarketRegionTextKey =
   | 'home.marketRegionCn'
@@ -66,6 +66,21 @@ const STAGE_MESSAGE_KEY_MAP: Record<string, MarketReviewStageTextKey> = {
   'task completed': 'marketReview.stage.completed',
 };
 
+const STAGE_KO: Record<string, string> = {
+  'marketReview.stage.submitted': '시장 리뷰 작업이 제출되었습니다',
+  'marketReview.stage.running': '작업 실행 중',
+  'marketReview.stage.prepare': '시장 리뷰 데이터 준비 중...',
+  'marketReview.stage.indices': '주요 지표 시세 조회 중...',
+  'marketReview.stage.marketStats': '시장 등락 및 거래량 통계 조회 중...',
+  'marketReview.stage.sectorRankings': '업종·테마 랭킹 조회 중...',
+  'marketReview.stage.news': '시장 뉴스와 촉매 검색 중...',
+  'marketReview.stage.llmGenerate': 'LLM으로 시장 리뷰 생성 중 (모델 응답 대기 중)...',
+  'marketReview.stage.finalize': '구조화된 시장 리뷰 보고서 정리 중...',
+  'marketReview.stage.save': '시장 리뷰 보고서와 히스토리 저장 중...',
+  'marketReview.stage.notify': '시장 리뷰 알림 발송 중...',
+  'marketReview.stage.completed': '작업 완료',
+};
+
 function normalizeLookupToken(raw: string): string {
   return raw
     .trim()
@@ -81,7 +96,7 @@ function normalizeLookupToken(raw: string): string {
  */
 export function localizeMarketReviewStageMessage(
   message: string | null | undefined,
-  uiLanguage: UiLanguage,
+  uiLanguage: UiLanguagePreference,
 ): string {
   if (typeof message !== 'string') {
     return '';
@@ -92,7 +107,10 @@ export function localizeMarketReviewStageMessage(
     return '';
   }
 
-  const dictionary = UI_TEXT[uiLanguage];
+  const dictionary = UI_TEXT[uiLanguage === 'ko' ? 'en' : uiLanguage];
+  const stageText = (key: string): string => (
+    uiLanguage === 'ko' ? (STAGE_KO[key] ?? dictionary[key as MarketReviewStageTextKey]) : dictionary[key as MarketReviewStageTextKey]
+  );
   const prefixMatch = trimmed.match(/^\[([^\]]+)\]\s*(.+)$/);
   if (prefixMatch) {
     const rawPrefix = prefixMatch[1];
@@ -102,7 +120,7 @@ export function localizeMarketReviewStageMessage(
 
     if (prefixKey || stageKey) {
       const localizedPrefix = prefixKey ? dictionary[prefixKey] : rawPrefix.trim();
-      const localizedBody = stageKey ? dictionary[stageKey] : rawBody;
+      const localizedBody = stageKey ? stageText(stageKey) : rawBody;
       return `[${localizedPrefix}] ${localizedBody}`;
     }
     return trimmed;
@@ -110,7 +128,7 @@ export function localizeMarketReviewStageMessage(
 
   const stageKey = STAGE_MESSAGE_KEY_MAP[normalizeLookupToken(trimmed)];
   if (stageKey) {
-    return dictionary[stageKey];
+    return stageText(stageKey);
   }
 
   return trimmed;

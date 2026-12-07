@@ -5,6 +5,7 @@ import { analysisApi, DuplicateTaskError } from '../../api/analysis';
 import { agentApi } from '../../api/agent';
 import { historyApi } from '../../api/history';
 import { systemConfigApi } from '../../api/systemConfig';
+import { UiLanguageToggle } from '../../components/i18n/UiLanguageToggle';
 import { UiLanguageProvider } from '../../contexts/UiLanguageContext';
 import { useTaskStream } from '../../hooks/useTaskStream';
 import { useStockPoolStore } from '../../stores';
@@ -5375,6 +5376,8 @@ describe('HomePage', () => {
       expect(await screen.findByText('Please enter a stock code')).toBeInTheDocument();
       expect(screen.queryByText('请输入股票代码')).not.toBeInTheDocument();
 
+      // 3-way cycle in Korean-patch branch: zh -> en -> ko -> zh. Two more clicks return to zh.
+      fireEvent.click(screen.getByRole('button', { name: /切换界面语言|Switch UI language/ }));
       fireEvent.click(screen.getByRole('button', { name: /切换界面语言|Switch UI language/ }));
       expect(await screen.findByText('请输入股票代码')).toBeInTheDocument();
 

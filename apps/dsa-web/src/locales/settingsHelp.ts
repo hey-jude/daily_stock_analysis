@@ -2768,7 +2768,91 @@ const settingsHelpEnUS: SettingsHelpMap = {
   },
 };
 
+const settingsHelpKoKRWeCom: SettingsHelpMap = {
+  'settings.notification.WECOM_AIBOT_ENABLED': {
+    title: '기업 위챗 AI 봇 장거리 연결',
+    summary: '기업 위챗 그룹 Webhook 푸시 채널과 분리된 WeCom AI(스마트) 로봇 WebSocket 장거리 연결 모드를 활성화합니다.',
+    usage: '기업 위챗 콘솔에서 스마트 로봇을 먼저 만든 뒤 WECOM_AIBOT_BOT_ID와 WECOM_AIBOT_SECRET을 입력하고 이 스위치를 켜세요.',
+    valueNotes: [
+      'true이면 런타임이 공식 장거리 연결로 스마트 로봇 메시지를 주고받을 수 있습니다.',
+      'false이면 비활성화됩니다(기본값). 기존 기업 위챗 그룹 Webhook 푸시는 그대로 유지됩니다.',
+    ],
+    impact: [
+      'WeCom AI 봇 대화 명령 경로에 영향을 줍니다.',
+      '기업 위챗 그룹 Webhook 전송 경로는 변경되지 않습니다.',
+    ],
+    notes: [
+      '장거리 연결 모드는 공인 IP가 필요 없으며 콜백 URL 모드는 제공되지 않습니다.',
+      '연결을 만들려면 저장 후 관련 봇/서비스 프로세스를 재시작하세요.',
+    ],
+  },
+  'settings.notification.WECOM_AIBOT_BOT_ID': {
+    title: 'WeCom AI 봇 ID',
+    summary: '기업 위챗 콘솔에서 가져온 WeCom AI(스마트) 로봇의 Bot ID입니다. 장거리 연결 모드에서 필수입니다.',
+    usage: '기업 위챗 콘솔의 스마트 로봇 상세에서 Bot ID를 복사해 WECOM_AIBOT_BOT_ID에 입력하세요.',
+    valueNotes: [
+      '장거리 연결 인증(aibot_subscribe 프레임)에만 사용되며 그룹 Webhook 키와는 무관합니다.',
+      'WECOM_AIBOT_ENABLED=true일 때 필수이며 없으면 클라이언트가 시작되지 않습니다.',
+    ],
+    impact: ['WeCom AI 봇 장거리 연결 인증 성공 여부를 결정합니다.'],
+    notes: ['슈퍼 관리자가 만들지 않은 로봇은 발신자 userid가 암호화되어 도착합니다(공식 프로토콜 제한).'],
+  },
+  'settings.notification.WECOM_AIBOT_SECRET': {
+    title: 'WeCom AI 봇 Secret',
+    summary: '스마트 로봇 장거리 연결 전용 Secret입니다. 그룹 Webhook의 Token/EncodingAESKey 자격 증명과 다릅니다.',
+    usage: '기업 위챗 콘솔의 스마트 로봇 상세에서 장거리 연결 Secret을 복사해 WECOM_AIBOT_SECRET에 입력하세요.',
+    valueNotes: [
+      '장거리 연결 전용 자격 증명이므로 콜백 모드의 Token/EncodingAESKey와 혼용하지 마세요.',
+      '비밀 정보로 취급하고 유출 시 콘솔에서 재설정하세요.',
+    ],
+    impact: ['WeCom AI 봇 장거리 연결 인증 성공 여부를 결정합니다.'],
+    notes: ['저장 후 관련 봇/서비스 프로세스를 재시작하세요.'],
+  },
+  'settings.notification.WECOM_AIBOT_REPLY_STREAM': {
+    title: 'WeCom AI 봇 스트리밍 답변',
+    summary: '봇 답변이 스트리밍(stream msgtype) 메시지를 사용할지 여부입니다. 기본값은 꺼짐이며 답변이 일괄 Markdown으로 전송됩니다.',
+    usage: 'WeCom 쪽이 스트리밍 답변을 지원하는지 확인한 뒤 WECOM_AIBOT_REPLY_STREAM=true로 설정하세요.',
+    valueNotes: [
+      'false(기본값): 각 답변이 완성된 Markdown 메시지 하나로 전송됩니다.',
+      'true: 답변이 스트리밍 메시지 프레임으로 전송됩니다(단일 프레임, finish=true, 점진적 타이핑 효과 없음).',
+    ],
+    impact: ['WeCom AI 봇 답변 표시 방식에만 영향을 주며 명령 처리는 변경되지 않습니다.'],
+    notes: ['공식 제한: 스트리밍 메시지는 10분 안에 완료되어야 합니다.'],
+  },
+  'settings.notification.WECOM_AIBOT_PUSH_ENABLED': {
+    title: 'WeCom AI 봇 푸시 채널',
+    summary: '알림 파이프라인을 통해 분석 보고서를 WeCom 세션으로 푸시합니다(Issue #755 Phase 2). 기본값은 꺼짐입니다.',
+    usage: 'BOT_ID/SECRET와 함께 WECOM_AIBOT_ENABLED를 켜고 WECOM_AIBOT_PUSH_CHAT_ID를 설정한 뒤 이 스위치를 켜세요.',
+    valueNotes: [
+      'false(기본값): 능동 푸시를 하지 않으며 대화 명령 답변에는 영향이 없습니다.',
+      'true: 종목/일일 보고서 알림이 WECOM_AIBOT_PUSH_CHAT_ID로 지정한 세션에도 추가로 푸시됩니다.',
+    ],
+    impact: [
+      '알림 파이프라인에 WeCom AI 봇 푸시 채널을 추가합니다(NOTIFICATION_*_CHANNELS로 라우팅 가능).',
+      '장거리 연결 클라이언트에 의존합니다. CLI/스케줄러 모드에서는 첫 푸시 때 백그라운드 클라이언트가 자동으로 시작됩니다.',
+    ],
+    notes: [
+      '대상 세션은 먼저 봇과 대화한 적이 있어야 합니다(사용자가 먼저 메시지를 보낸 경우). 그렇지 않으면 서버가 푸시를 거부합니다.',
+      '저장 후 관련 서비스 프로세스를 재시작하세요.',
+    ],
+  },
+  'settings.notification.WECOM_AIBOT_PUSH_CHAT_ID': {
+    title: 'WeCom AI 봇 푸시 대상 Chat ID',
+    summary: '푸시 채널의 대상 세션 chatid입니다. 1:1 대화는 사용자 userid, 그룹 대화는 그룹 chatid를 입력하세요.',
+    usage: '봇이 받은 메시지 콜백 프레임에서 chatid를 복사해 WECOM_AIBOT_PUSH_CHAT_ID에 입력하세요. WECOM_AIBOT_PUSH_ENABLED=true일 때 필수입니다.',
+    valueNotes: [
+      '1:1 대화: 사용자 userid를 입력하세요(공식 프로토콜: 1:1 푸시의 chatid는 userid).',
+      '그룹 대화: 그룹의 chatid를 입력하세요.',
+    ],
+    impact: ['보고서 푸시 도착지를 결정합니다. 비어 있으면 푸시 채널은 활성화되지 않습니다.'],
+    notes: ['슈퍼 관리자가 아닌 봇의 userid는 암호화되어 도착하므로 그대로 전달해야 합니다(공식 프로토콜 제한).'],
+  },
+};
+
 function getPreferredHelpMap(locale?: string | null): SettingsHelpMap {
+  if (locale?.toLowerCase().startsWith('ko')) {
+    return { ...settingsHelpEnUS, ...settingsHelpKoKRWeCom };
+  }
   if (locale?.toLowerCase().startsWith('en')) {
     return settingsHelpEnUS;
   }

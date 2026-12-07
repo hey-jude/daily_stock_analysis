@@ -498,6 +498,8 @@ export const LLM_CHANNEL_EDITOR_TEXT: Record<UiLanguagePreference, LlmChannelEdi
   ...LLM_CHANNEL_EDITOR_BASE_TEXT,
   ko: {
     ...LLM_CHANNEL_EDITOR_BASE_TEXT.en,
+    validationDuplicateChannelName: '중복된 채널명이 있습니다. 각 채널마다 고유한 이름을 설정하세요.',
+    serverValidationIssuesTitle: '서버 채널 설정 검증 실패',
     apiSurfaceOptions: [
       { value: 'chat_completions', label: 'Chat Completions (기본값)' },
       { value: 'responses', label: 'Responses API' },

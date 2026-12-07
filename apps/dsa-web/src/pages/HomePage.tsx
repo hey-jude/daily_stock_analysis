@@ -264,11 +264,11 @@ const HomePage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { language: uiLanguage, uiLanguage: uiLanguagePreference, t } = useUiLanguage();
-  const uiLanguageRef = useRef(uiLanguage);
+  const uiLanguageRef = useRef(uiLanguagePreference);
   const translateRef = useRef(t);
   // Keep asynchronous market-review callbacks aligned with the latest render.
   // Updating during render avoids a language-switch race before an effect runs.
-  uiLanguageRef.current = uiLanguage;
+  uiLanguageRef.current = uiLanguagePreference;
   translateRef.current = t;
   const {
     index: stockIndexItems,

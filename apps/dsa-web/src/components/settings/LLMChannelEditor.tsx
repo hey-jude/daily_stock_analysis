@@ -1700,7 +1700,7 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
   llmYamlActive,
   disabled = false,
 }) => {
-  const { chineseOnly, language } = useUiLanguage();
+  const { language } = useUiLanguage();
   const text = LLM_CHANNEL_EDITOR_TEXT[language];
   const initialItemSourceByKey = useMemo(() => {
     const sourceByKey = new Map<string, boolean>();

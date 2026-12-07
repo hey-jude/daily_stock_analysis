@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScreeningHotspotDetail } from '../../api/screening';
 import { UiLanguageProvider } from '../../contexts/UiLanguageContext';
 import { UiLanguageToggle } from '../../components/i18n/UiLanguageToggle';
+import { localizeHotspotTopic } from '../../locales/screening';
 import StockScreeningPage from '../StockScreeningPage';
 
 const {
@@ -187,8 +188,8 @@ describe('StockScreeningPage', () => {
 
   it('keeps implementation attribution and repeated guidance off the operation page', async () => {
     getScreeningStatus.mockResolvedValueOnce({ enabled: true, available: true });
-
-    render(<StockScreeningPage />);
+    localStorage.setItem('dsa.uiLanguage', 'zh');
+    render(<UiLanguageProvider><UiLanguageToggle /><StockScreeningPage /></UiLanguageProvider>);
 
     expect(await screen.findByText('选股已开启')).toBeInTheDocument();
     const alphaSiftMatches = screen.getAllByText(/AlphaSift/);
@@ -200,6 +201,7 @@ describe('StockScreeningPage', () => {
     expect(screen.queryByText(/theme_heat/)).not.toBeInTheDocument();
     expect(screen.queryByText('实验功能与风险提示')).not.toBeInTheDocument();
     expect(screen.queryByText('选股结果')).not.toBeInTheDocument();
+    localStorage.removeItem('dsa.uiLanguage');
   });
 
   it('renders localized AlphaSift header link and tooltip for zh and en', async () => {
@@ -332,6 +334,39 @@ describe('StockScreeningPage', () => {
     expect(screen.queryByRole('button', { name: '开启选股' })).not.toBeInTheDocument();
     expect(screen.queryByText('选股未开启')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /运行选股/ })).toBeDisabled();
+  });
+
+  it('loads US sector hotspots for a non-Chinese UI', async () => {
+    localStorage.setItem('dsa.uiLanguage', 'en');
+    getScreeningStatus.mockResolvedValueOnce({ enabled: true, available: true });
+    getHotspots.mockResolvedValueOnce({
+      enabled: true,
+      provider: 'us',
+      hotspots: [{
+        topic: 'Technology',
+        name: 'Technology',
+        heatScore: 72,
+        changePct: 1.2,
+        sampleStockCount: 5,
+        leaders: ['AAPL'],
+      }],
+      hotspotCount: 1,
+    });
+
+    render(<UiLanguageProvider><StockScreeningPage /></UiLanguageProvider>);
+
+    expect(await screen.findByText('Screening is enabled')).toBeInTheDocument();
+    await waitFor(() => expect(getHotspots).toHaveBeenCalledWith({ provider: 'us', top: 12, refresh: false }));
+    fireEvent.click(screen.getByRole('button', { name: /Expand hot topics/ }));
+    expect(await screen.findByRole('button', { name: /Technology/ })).toBeInTheDocument();
+    localStorage.removeItem('dsa.uiLanguage');
+  });
+
+  it('localizes US sector topics for the Korean UI only', () => {
+    expect(localizeHotspotTopic('ko', 'Technology')).toBe('기술');
+    expect(localizeHotspotTopic('ko', 'Consumer Discretionary')).toBe('경기소비재');
+    expect(localizeHotspotTopic('en', 'Technology')).toBe('Technology');
+    expect(localizeHotspotTopic('zh', '光模块')).toBe('光模块');
   });
 
   it('loads Screening hotspot themes on demand', async () => {
@@ -499,7 +534,8 @@ describe('StockScreeningPage', () => {
     expect(getHotspotDetail).toHaveBeenCalledTimes(4);
   });
 
-  it('renders hotspot details as user-facing Chinese without provider internals', async () => {
+  it('renders hotspot details in the selected UI language without provider internals', async () => {
+    localStorage.setItem('dsa.uiLanguage', 'ko');
     getScreeningStatus.mockResolvedValueOnce({ enabled: true, available: true });
     getHotspots.mockResolvedValueOnce({
       enabled: true,
@@ -544,23 +580,25 @@ describe('StockScreeningPage', () => {
       stockCount: 1,
     });
 
-    render(<StockScreeningPage />);
+    render(<UiLanguageProvider><StockScreeningPage /></UiLanguageProvider>);
 
-    expect(await screen.findByRole('heading', { name: '选股' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /展开热点题材/ }));
+    expect(await screen.findByRole('heading', { name: 'Stock Screening' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Expand hot topics/ }));
     fireEvent.click(await screen.findByRole('button', { name: /文字媒体/ }));
 
-    expect(await screen.findByText('文字媒体：热度 100.0，阶段 初次异动，核心股 中文在线。')).toBeInTheDocument();
-    expect(screen.getByText('质量 可用')).toBeInTheDocument();
-    expect(screen.getByText('备用数据源')).toBeInTheDocument();
+    expect(await screen.findByText((text) => text.includes('테마 강도 100.0') && text.includes('초기 움직임'))).toBeInTheDocument();
+    expect(screen.getByText(/Available|사용 가능/)).toBeInTheDocument();
+    expect(screen.getByText(/Fallback source|대체 데이터 소스/)).toBeInTheDocument();
     expect(screen.queryByText(/^缓存回退/)).not.toBeInTheDocument();
-    expect(screen.getByText('当前发酵')).toBeInTheDocument();
-    expect(screen.getByText('文字媒体热度 100.0，阶段 初次异动，核心股 中文在线。')).toBeInTheDocument();
+    expect(screen.getByText(/Current activity|현재 테마 동향/)).toBeInTheDocument();
+    expect(screen.queryByText('盘中发酵')).not.toBeInTheDocument();
+    expect(screen.getByText((text) => text.includes('테마 강도 100.0') && text.includes('초기 움직임'))).toBeInTheDocument();
     expect(screen.queryByText('详情数据已降级，展开查看原因')).not.toBeInTheDocument();
     expect(screen.queryByText('热点明细请求超时（20 秒）')).not.toBeInTheDocument();
-    expect(screen.getByText('掉队')).toBeInTheDocument();
-    expect(screen.getByText(/暂无行情/)).toBeInTheDocument();
+    expect(screen.getByText(/Laggard|약세 이탈주/)).toBeInTheDocument();
+    expect(screen.getByText(/No quote|暂无行情/)).toBeInTheDocument();
     expect(screen.queryByText(/Current fermentation|quality status|available|DsaEastMoneyHotspotProvider|concept_constituents/)).not.toBeInTheDocument();
+    localStorage.removeItem('dsa.uiLanguage');
   });
 
   it('shows cached hotspot preview while full details are still loading', async () => {
@@ -1119,7 +1157,7 @@ describe('StockScreeningPage', () => {
     expect(await screen.findByText('选股已开启')).toBeInTheDocument();
 
     const marketSelect = screen.getByLabelText('市场') as HTMLSelectElement;
-    expect(Array.from(marketSelect.options).map((option) => option.value)).toEqual(['cn', 'us']);
+    expect(Array.from(marketSelect.options).map((option) => option.value)).toEqual(['cn', 'us', 'kr']);
 
     const strategySelect = screen.getByLabelText('策略') as HTMLSelectElement;
     expect(Array.from(strategySelect.options).map((option) => option.textContent)).toEqual([
@@ -1151,6 +1189,7 @@ describe('StockScreeningPage', () => {
       strategies: [
         { id: 'dual_low', name: '双低选股', description: 'desc', category: '价值', marketScope: ['cn'] },
         { id: 'us_quality_value', name: '美股价值质量', description: 'desc', category: '质量', marketScope: ['us'] },
+        { id: 'us_momentum_quality', name: '美股趋势质量', description: 'desc', category: '动量', marketScope: ['us'] },
       ],
       strategyCount: 2,
     });
@@ -1176,6 +1215,7 @@ describe('StockScreeningPage', () => {
 
     expect(Array.from(strategySelect.options).map((option) => option.value)).toEqual([
       'us_quality_value',
+      'us_momentum_quality',
       '__custom_strategy__',
     ]);
     expect(strategySelect).toHaveValue('us_quality_value');
@@ -1371,6 +1411,34 @@ describe('StockScreeningPage', () => {
     expect(window.sessionStorage.getItem('dsa.screening.activeScreenTask.v1')).toContain('screen-task-1');
   });
 
+  it('translates Korean snapshot metric errors for English UI', async () => {
+    localStorage.setItem('dsa.uiLanguage', 'en');
+    getScreeningStatus.mockResolvedValue({ enabled: true, available: true });
+    getStrategies.mockResolvedValue({
+      enabled: true,
+      strategies: [{ ...mockStrategiesResponse.strategies[0], marketScope: ['kr'] }],
+      strategyCount: 1,
+    });
+    getScreenTask.mockResolvedValueOnce({
+      taskId: 'screen-task-1',
+      traceId: 'screen-task-1',
+      status: 'failed',
+      progress: 100,
+      message: 'Korean snapshot missing required columns: pe_ratio,pb_ratio',
+      result: null,
+    });
+
+    render(<UiLanguageProvider><UiLanguageToggle /><StockScreeningPage /></UiLanguageProvider>);
+    await screen.findByRole('button', { name: /Run screening/ });
+    const marketLabel = screen.getByText('Market', { selector: 'label' });
+    fireEvent.change(marketLabel.querySelector('select')!, { target: { value: 'kr' } });
+    fireEvent.click(screen.getByRole('button', { name: /Run screening/ }));
+
+    expect(await screen.findByText(/The Korean stock snapshot did not provide P\/E ratio, P\/B ratio/)).toBeInTheDocument();
+    expect(screen.queryByText(/Korean snapshot missing required columns/)).not.toBeInTheDocument();
+    localStorage.removeItem('dsa.uiLanguage');
+  });
+
   it.each(['zh', 'en'])('clears an expired task and explains how to recover in %s', async (language) => {
     localStorage.setItem('dsa.uiLanguage', language);
     getScreeningStatus.mockResolvedValue({
@@ -1491,6 +1559,7 @@ describe('StockScreeningPage', () => {
 
     // 历史条目展示筛选条件：策略中文名 + 市场标签 + 返回数量（该次 run 实际候选数）
     expect(await screen.findByText(/返回 3 只/)).toBeInTheDocument();
+    expect(screen.getByText(/08\/05 19:00/)).toBeInTheDocument();
     expect(screen.getAllByText('Dual Low').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('A 股').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/快照 50/)).toBeInTheDocument();

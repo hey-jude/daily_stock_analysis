@@ -1,8 +1,9 @@
-import { formatUiText, type UiLanguage, type UiTextParams } from '../i18n/uiText';
+import { formatUiText, type UiLanguage, type UiLanguagePreference, type UiTextParams } from '../i18n/uiText';
 
 const zh = {
   marketA: "A 股",
   marketUs: "美股",
+  marketKr: "韩国股票",
   framework: "综合",
   income: "收益",
   momentum: "动量",
@@ -32,10 +33,11 @@ const zh = {
   diverging: "分歧放量",
   initial: "初次异动",
   warming: "确认扩散",
-  leader: "核心龙头",
-  follower: "助攻",
-  laggard: "掉队",
-  secondary: "补涨",
+  leader: "핵심 주도주",
+  follower: "동반 상승주",
+  laggard: "약세 이탈주",
+  secondary: "후발 상승",
+  backRow: "후순위 종목",
   canonicalTopic: "标准题材",
   constituents: "概念股列表",
   leaders: "核心股",
@@ -177,6 +179,11 @@ const zh = {
   enrichmentLabel: "深度补充：",
   usingFactors: "当前使用因子排序",
   screeningNotice: "选股提示",
+  noCandidatesAfterFilter: "没有股票通过硬性筛选条件。",
+  noCandidatesAfterDailyFilter: "没有股票通过日线硬性筛选条件。",
+  snapshotFilterDetails: "快照硬性筛选明细：",
+  dailyFilterDetails: "日线硬性筛选明细：",
+  dailyFilterRejections: "日线硬性筛选淘汰：",
   results: "选股结果",
   candidateCount: "{count} 条候选",
   emptyCandidates: "暂无符合条件的候选",
@@ -257,6 +264,7 @@ const zh = {
 const en: Record<keyof typeof zh, string> = {
   marketA: "A-shares",
   marketUs: "US stocks",
+  marketKr: "Korean stocks",
   framework: "Combined",
   income: "Income",
   momentum: "Momentum",
@@ -281,15 +289,16 @@ const en: Record<keyof typeof zh, string> = {
   unavailable: "Unavailable",
   partial: "Partial",
   cached: "Cached",
-  accelerating: "Accelerating",
-  cooling: "Cooling",
-  diverging: "Diverging on higher volume",
-  initial: "Initial activity",
-  warming: "Confirmed expansion",
+  accelerating: "상승 가속",
+  cooling: "열기 둔화",
+  diverging: "거래량 증가 속 방향성 분화",
+  initial: "초기 움직임",
+  warming: "확산 확인",
   leader: "Core leader",
   follower: "Follower",
   laggard: "Laggard",
   secondary: "Catch-up",
+  backRow: "Back row",
   canonicalTopic: "Canonical topic",
   constituents: "Constituents",
   leaders: "Leading stocks",
@@ -344,7 +353,7 @@ const en: Record<keyof typeof zh, string> = {
   hotspotPartial: "Some hotspot data is temporarily unavailable",
   cacheFallback: "Cached fallback",
   backupSource: "Fallback source",
-  hotspotLoaded: "Hotspot details loaded.",
+  hotspotLoaded: "Hot topic details loaded.",
   watching: "Monitoring",
   watchingStocks: "Monitoring active stocks",
   noQuote: "No quote",
@@ -431,6 +440,11 @@ const en: Record<keyof typeof zh, string> = {
   enrichmentLabel: "Enrichment: ",
   usingFactors: "Using factor ranking",
   screeningNotice: "Screening notice",
+  noCandidatesAfterFilter: "No stocks passed the hard filters.",
+  noCandidatesAfterDailyFilter: "No stocks passed the daily hard filters.",
+  snapshotFilterDetails: "Snapshot hard-filter details:",
+  dailyFilterDetails: "Daily hard-filter details:",
+  dailyFilterRejections: "Daily hard-filter rejections:",
   results: "Screening results",
   candidateCount: "Candidates: {count}",
   emptyCandidates: "No matching candidates",
@@ -487,7 +501,7 @@ const en: Record<keyof typeof zh, string> = {
   leadersValue: "Leading stocks {leaders}",
   hotspotTimeoutSeconds: "Hotspot detail request timed out ({seconds}s)",
   cacheAge: "Cached fallback {hours}h",
-  heatValue: "Heat {heat}",
+  heatValue: "Theme strength {heat}",
   coveredStocks: "Covers {count} stocks",
   customStrategyValue: "Custom strategy ({strategy})",
   unknownTaskStatus: "Screening returned an unknown status: {status}",
@@ -513,3 +527,66 @@ export const SCREENING_TEXT = { zh, en };
 
 export const screeningText = (language: UiLanguage, key: ScreeningTextKey, params?: UiTextParams): string =>
   formatUiText(SCREENING_TEXT[language][key], params);
+
+// English sector topics come from the US hotspot provider; only Korean needs a
+// translation. Chinese UI keeps the A-share provider and its original names.
+const US_HOTSPOT_TOPIC_KO: Record<string, string> = {
+  Technology: '기술',
+  Financials: '금융',
+  'Health Care': '헬스케어',
+  'Consumer Discretionary': '경기소비재',
+  'Consumer Staples': '필수소비재',
+  Energy: '에너지',
+  Industrials: '산업재',
+  Materials: '소재',
+  'Real Estate': '부동산',
+  Utilities: '유틸리티',
+  'Communication Services': '커뮤니케이션 서비스',
+};
+
+export const localizeHotspotTopic = (uiLanguage: UiLanguagePreference, topic: string): string => {
+  const text = (topic || '').trim();
+  if (uiLanguage !== 'ko' || !text) {
+    return topic;
+  }
+  return US_HOTSPOT_TOPIC_KO[text] ?? topic;
+};
+
+const HOTSPOT_DETAIL_TERMS: Record<string, [string, string]> = {
+  'Theme strength': ['테마 강도', 'Theme strength'],
+  'Stage': ['단계', 'Stage'],
+  'Leading stocks': ['주도 종목', 'Leading stocks'],
+  'Current activity': ['현재 테마 동향', 'Current activity'],
+  'initial movement': ['초기 움직임', 'initial movement'],
+  'confirmed expansion': ['확산 확인', 'confirmed expansion'],
+  'accelerating advance': ['상승 가속', 'accelerating advance'],
+  'divergence on higher volume': ['거래량 증가 속 방향성 분화', 'divergence on higher volume'],
+  'cooling off': ['열기 둔화', 'cooling off'],
+  '盘中发酵': ['장중 테마 동향', 'Intraday theme activity'],
+  '出现大笔买入': ['대규모 매수 유입', 'Large-volume buying emerged'],
+  '概念股活跃度提升': ['테마 종목 거래 활발', 'Theme stocks became more active'],
+  '概念股活跃': ['테마 종목 거래 활발', 'Theme stocks are active'],
+  '算力产业链出现新催化': ['컴퓨팅 산업 체인에 새 촉매 등장', 'New catalyst emerged for the computing supply chain'],
+  '热度': ['테마 강도', 'theme strength'],
+  '阶段': ['단계', 'stage'],
+  '核心股': ['주도 종목', 'leading stocks'],
+  '当前发酵': ['현재 테마 동향', 'current theme activity'],
+  '消息催化': ['뉴스 촉매', 'news catalyst'],
+  '发酵': ['테마 전개', 'theme development'],
+  '热点': ['테마', 'hot topic'],
+  '概念股': ['테마 종목', 'theme stocks'],
+  '题材': ['테마', 'theme'],
+  '初次异动': ['초기 움직임', 'initial movement'],
+  '确认扩散': ['확산 확인', 'confirmed expansion'],
+  '加速主升': ['상승 가속', 'accelerating advance'],
+  '分歧放量': ['거래량 증가 속 방향성 분화', 'divergence on higher volume'],
+  '降温退潮': ['열기 둔화', 'cooling off'],
+};
+
+export const localizeHotspotDetailText = (uiLanguage: UiLanguagePreference, value: string): string => {
+  if (uiLanguage === 'zh' || !value) return value;
+  return Object.entries(HOTSPOT_DETAIL_TERMS).reduce(
+    (text, [source, translations]) => text.replaceAll(source, translations[uiLanguage === 'ko' ? 0 : 1]),
+    value,
+  );
+};

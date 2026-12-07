@@ -44,7 +44,7 @@ import {
 import { getParsedApiError, toApiErrorMessage, type ParsedApiError } from '../api/error';
 import { useUiLanguage } from '../contexts/UiLanguageContext';
 import { formatUiText, type UiLanguage } from '../i18n/uiText';
-import { SCREENING_TEXT, screeningText, type ScreeningTextKey } from '../locales/screening';
+import { SCREENING_TEXT, localizeHotspotDetailText, localizeHotspotTopic, screeningText, type ScreeningTextKey } from '../locales/screening';
 import { localizeScreeningStrategy } from '../locales/chatStrategies';
 import { SCREENING_QUANT_TEXT } from '../locales/screeningQuantText';
 import {
@@ -66,7 +66,7 @@ import {
 import { AppPage, Button, InlineAlert, Select } from '../components/common';
 import { Tooltip } from '../components/common/Tooltip';
 
-const MARKET_IDS = ['cn', 'us'];
+const MARKET_IDS = ['cn', 'us', 'kr'];
 const SCREEN_TASK_STORAGE_KEY = 'dsa.screening.activeScreenTask.v1';
 const SCREEN_TASK_POLL_INTERVAL_MS = 2000;
 const CUSTOM_STRATEGY_OPTION_VALUE = '__custom_strategy__';
@@ -109,6 +109,7 @@ const formatRunCreatedAt = (language: UiLanguage, value: string | null | undefin
     return value;
   }
   return parsed.toLocaleString(language === 'en' ? 'en-US' : 'zh-CN', {
+    timeZone: 'Asia/Seoul',
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
@@ -126,6 +127,7 @@ const formatHistoryStrategyName = (language: UiLanguage, strategyId: string, str
 const formatHistoryMarketLabel = (language: UiLanguage, marketId: string | null | undefined): string => {
   if (marketId === 'cn') return SCREENING_TEXT[language].marketA;
   if (marketId === 'us') return SCREENING_TEXT[language].marketUs;
+  if (marketId === 'kr') return SCREENING_TEXT[language].marketKr;
   return marketId || 'cn';
 };
 
@@ -244,6 +246,11 @@ const HOTSPOT_STAGE_LABELS: Record<string, ScreeningTextKey> = {
 
 const HOTSPOT_ROLE_LABELS: Record<string, ScreeningTextKey> = {
   core_leader: 'leader',
+  '后排': 'backRow',
+  '掉队': 'laggard',
+  '补涨': 'secondary',
+  '核心龙头': 'leader',
+  '助攻': 'follower',
   follower: 'follower',
   laggard: 'laggard',
   leader: 'leader',
@@ -266,7 +273,8 @@ const getHotspotStageLabel = (language: UiLanguage, value: unknown) => {
   if (!text) {
     return '';
   }
-  return SCREENING_TEXT[language][HOTSPOT_STAGE_LABELS[text.toLowerCase()]] || text;
+  const stageKey = HOTSPOT_STAGE_LABELS[text.toLowerCase()];
+  return stageKey ? SCREENING_TEXT[language][stageKey] : localizeHotspotDetailText(language, text);
 };
 
 const getHotspotRoleLabel = (language: UiLanguage, value: unknown) => {
@@ -357,6 +365,20 @@ const truncateMessageDetail = (value: string, maxLength = MAX_MESSAGE_DETAIL_LEN
 };
 
 const summarizeScreeningDiagnostic = (language: UiLanguage, detail: string) => {
+  const koreanSnapshotMissing = detail.match(/Korean snapshot missing required columns:\s*([\w,]+)/i);
+  if (koreanSnapshotMissing) {
+    const fields = koreanSnapshotMissing[1].split(',').map((field) => ({
+      pe_ratio: language === 'zh' ? '市盈率' : 'P/E ratio',
+      pb_ratio: language === 'zh' ? '市净率' : 'P/B ratio',
+      amount: language === 'zh' ? '成交额' : 'trading value',
+      total_mv: language === 'zh' ? '总市值' : 'market capitalization',
+      volume_ratio: language === 'zh' ? '量比' : 'volume ratio',
+      turnover_rate: language === 'zh' ? '换手率' : 'turnover rate',
+    }[field] || field));
+    return language === 'zh'
+      ? `韩国股票快照未提供${fields.join('、')}数据，请确认数据源是否支持这些指标。`
+      : `The Korean stock snapshot did not provide ${fields.join(', ')}. Check whether the data provider supports these metrics.`;
+  }
   if (/no_json_found|invalid_response|coverage below threshold/i.test(detail)) {
     return SCREENING_TEXT[language].invalidRanking;
   }
@@ -410,9 +432,18 @@ const normalizeScreenMessageKey = (language: UiLanguage, value: string) => {
 
 const formatEnrichmentSummary = (language: UiLanguage, value: string) =>
   value
-    .replace(/DSA行情\s*[:：]\s*/gi, SCREENING_TEXT[language].quotePrefix)
-    .replace(/DSA新闻\s*[:：]\s*/gi, SCREENING_TEXT[language].newsPrefix)
-    .replace(/DSA事件\s*[:：]\s*/gi, SCREENING_TEXT[language].eventPrefix);
+    .replace(/(?:DSA行情|DSA 시세)\s*[:：]\s*/gi, SCREENING_TEXT[language].quotePrefix)
+    .replace(/(?:DSA新闻|DSA 뉴스)\s*[:：]\s*/gi, SCREENING_TEXT[language].newsPrefix)
+    .replace(/(?:DSA事件|DSA 이벤트)\s*[:：]\s*/gi, SCREENING_TEXT[language].eventPrefix);
+
+const localizeScreeningStrategyName = (id: string, value: string, language: UiLanguage) => {
+  if (language === 'en') {
+    if (id === 'us_quality_value' && value === '美股价值质量') return 'US Value Quality';
+    if (id === 'us_momentum_quality' && value === '美股趋势质量') return 'US Momentum Quality';
+    if (id === 'kr_quality_value' && value === '韩国大盘价值质量') return 'Korean Value Quality';
+  }
+  return value;
+};
 
 const formatScreenMessage = (language: UiLanguage, value: string) => {
   if (/^DSA provider context applied \d+ of \d+ candidates/i.test(value)) {
@@ -424,13 +455,25 @@ const formatScreenMessage = (language: UiLanguage, value: string) => {
   if (/^LLM ranking failed/i.test(value)) {
     return screeningText(language, 'rankingFailed', { detail: summarizeScreeningDiagnostic(language, value) });
   }
+  if (/^No candidates after hard filter$/i.test(value)) return SCREENING_TEXT[language].noCandidatesAfterFilter;
+  if (/^No candidates after daily hard filter$/i.test(value)) return SCREENING_TEXT[language].noCandidatesAfterDailyFilter;
+  if (/^Snapshot hard-filter waterfall:/i.test(value)) {
+    return value.replace(/^Snapshot hard-filter waterfall:/i, SCREENING_TEXT[language].snapshotFilterDetails);
+  }
+  if (/^Daily hard-filter waterfall:/i.test(value)) {
+    return value.replace(/^Daily hard-filter waterfall:/i, SCREENING_TEXT[language].dailyFilterDetails);
+  }
+  if (/^Daily hard-filter rejections:/i.test(value)) {
+    return value.replace(/^Daily hard-filter rejections:/i, SCREENING_TEXT[language].dailyFilterRejections);
+  }
+  if (/^No candidates after daily hard filter$/i.test(value)) return SCREENING_TEXT[language].noCandidatesAfterDailyFilter;
   if (/no_json_found|invalid_response|coverage below threshold|call_failed/i.test(value)) {
     return screeningText(language, 'rankingFailed', { detail: summarizeScreeningDiagnostic(language, value) });
   }
   if (/^(?:LLM ranking prompt|LLM context) truncated:/i.test(value)) {
     return '';
   }
-  if (/^(?:Remote post-analysis cap|Risk veto excluded|Snapshot hard-filter waterfall|Daily hard-filter waterfall|Daily hard-filter rejections|Candidate context collected rows=)/i.test(value)) {
+  if (/^(?:Remote post-analysis cap|Risk veto excluded|Candidate context collected rows=)/i.test(value)) {
     return '';
   }
   if (/^Daily K-line (?:enrichment attempted|sources|quality flags|source ordering|source health):?/i.test(value)) {
@@ -594,7 +637,7 @@ const formatHotspotRouteTitle = (language: UiLanguage, value: string) => {
   if (normalized === 'news catalyst') {
     return SCREENING_TEXT[language].newsCatalyst;
   }
-  return text || SCREENING_TEXT[language].hotspotChange;
+  return text ? localizeHotspotDetailText(language, text) : SCREENING_TEXT[language].hotspotChange;
 };
 
 const formatHotspotRouteDescription = (language: UiLanguage, value: string) => {
@@ -617,14 +660,14 @@ const formatHotspotRouteDescription = (language: UiLanguage, value: string) => {
       if (leaders) {
         return screeningText(language, 'leadersValue', { leaders: leaders[1].split(/\s*,\s*/).filter(Boolean).join(language === 'en' ? ', ' : '、') });
       }
-      return part;
+      return localizeHotspotDetailText(language, part);
     });
     return language === 'en' ? `${localized.join(', ')}.` : `${localized.join('，')}。`;
   }
   if (/Dsa[A-Z]|Provider\b|stock_board_|concept_constituents|leader_stocks|last_good_cache/i.test(text)) {
     return SCREENING_TEXT[language].hotspotUpdated;
   }
-  return text;
+  return localizeHotspotDetailText(language, text);
 };
 
 const getHotspotMissingFieldLabels = (language: UiLanguage, values: string[] | undefined) => {
@@ -702,11 +745,12 @@ const getHotspotSummaryText = (language: UiLanguage, detail: ScreeningHotspotDet
   }
   if (parts.length > 0) {
     const topic = detail.name || detail.canonicalTopic || detail.topic;
-    return language === 'en' ? `${topic}: ${parts.join(', ')}.` : `${topic}：${parts.join('，')}。`;
+    const summary = language === 'en' ? `${topic}: ${parts.join(', ')}.` : `${topic}：${parts.join('，')}。`;
+    return language === 'en' ? localizeHotspotDetailText('ko', summary) : summary;
   }
   const summary = String(detail.summary || '').trim();
   if (summary && !/\b(?:heat|stage|leaders?|quality status|available|partial|stale|failed)\b|Dsa[A-Z]|Provider\b|stock_board_/i.test(summary)) {
-    return summary;
+    return localizeHotspotDetailText(language, summary);
   }
   return SCREENING_TEXT[language].hotspotLoaded;
 };
@@ -920,6 +964,13 @@ const formatScreenTaskMessage = (language: UiLanguage, message: string | null | 
 
 const StockScreeningPage: React.FC = () => {
   const { language, uiLanguage } = useUiLanguage();
+  // A-share board hotspots are Chinese-only, so English/Korean UIs use US
+  // sector topics instead of showing Chinese topics and tickers. A ref keeps
+  // the loader callbacks stable so a language switch never refetches status.
+  const hotspotProvider = uiLanguage === 'zh' ? 'akshare' : 'us';
+  const hotspotProviderRef = useRef(hotspotProvider);
+  hotspotProviderRef.current = hotspotProvider;
+  const hotspotLanguageRef = useRef(uiLanguage);
   const navigate = useNavigate();
   const [restoredTask] = useState<PersistedScreenTask | null>(() => readPersistedScreenTask());
   const [statusState, setStatusState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -977,8 +1028,13 @@ const StockScreeningPage: React.FC = () => {
   const copy = SCREENING_TEXT[language];
   const qcopy = SCREENING_QUANT_TEXT[language];
   const displayStrategies = useMemo(
-    () => strategies.map((item) => localizeScreeningStrategy(item, uiLanguage)),
-    [strategies, uiLanguage],
+    () => strategies.map((item) => {
+      const localized = localizeScreeningStrategy(item, uiLanguage);
+      return uiLanguage === 'en'
+        ? { ...localized, name: localizeScreeningStrategyName(item.id, localized.name, language) }
+        : localized;
+    }),
+    [strategies, uiLanguage, language],
   );
   // Only offer strategies that declare the selected market. Strategies without a
   // scope stay visible for backward compatibility with older custom YAML.
@@ -1200,7 +1256,7 @@ const StockScreeningPage: React.FC = () => {
     try {
       const detail = await screeningApi.getHotspotDetail({
         topic,
-        provider: 'akshare',
+        provider: hotspotProviderRef.current,
         refresh: options.refresh ?? false,
         ...(options.includeSearch ? { includeSearch: true } : {}),
       });
@@ -1272,7 +1328,7 @@ const StockScreeningPage: React.FC = () => {
     setLoadingHotspots(true);
     setHotspotError(null);
     try {
-      const result = await screeningApi.getHotspots({ provider: 'akshare', top: 12, refresh });
+      const result = await screeningApi.getHotspots({ provider: hotspotProviderRef.current, top: 12, refresh });
       const nextHotspots = result.hotspots || [];
       const nextDetails = stripHotspotSearchAugmentationByTopic(result.details || {});
       hotspotDetailsByTopicRef.current = {
@@ -1386,11 +1442,29 @@ const StockScreeningPage: React.FC = () => {
   }, [selectedHotspotTopic]);
 
   useEffect(() => {
+    if (hotspotLanguageRef.current === uiLanguage) {
+      return;
+    }
+    hotspotLanguageRef.current = uiLanguage;
+    // The hotspot provider follows the UI language; drop the other market's
+    // selection and reload so the list matches the new market.
+    selectedHotspotTopicRef.current = null;
+    hotspotDetailsByTopicRef.current = {};
+    setSelectedHotspotTopic(null);
+    setHotspotDetail(null);
+    void loadHotspots(false);
+  }, [loadHotspots, uiLanguage]);
+
+  useEffect(() => {
     if (!selectedHotspotTopic) {
       return;
     }
+    // Guard against a topic from the previous UI language's provider.
+    if (!hotspots.some((item) => item.topic === selectedHotspotTopic)) {
+      return;
+    }
     void loadHotspotDetail(selectedHotspotTopic);
-  }, [loadHotspotDetail, selectedHotspotTopic]);
+  }, [hotspots, loadHotspotDetail, selectedHotspotTopic]);
 
   useEffect(() => {
     let active = true;
@@ -1823,7 +1897,7 @@ const StockScreeningPage: React.FC = () => {
                       <Icon className="h-5 w-5" />
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-foreground">{item.name || item.topic}</p>
+                      <p className="truncate text-sm font-bold text-foreground">{localizeHotspotTopic(uiLanguage, item.name || item.topic)}</p>
                       <span className={`mt-1 inline-flex rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${strength.className}`}>
                         {strength.label}
                       </span>
@@ -1852,7 +1926,7 @@ const StockScreeningPage: React.FC = () => {
             <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h3 className="text-sm font-semibold text-foreground">
-                  {hotspotDetail?.name || selectedHotspotTopic}
+                  {localizeHotspotTopic(uiLanguage, hotspotDetail?.name || selectedHotspotTopic || '')}
                 </h3>
                 <p className="mt-1 text-xs leading-5 text-secondary-text">
                   {hotspotDetail
@@ -1862,7 +1936,7 @@ const StockScreeningPage: React.FC = () => {
                       : copy.selectTopicHint}
                 </p>
                 {hotspotDetail?.canonicalTopic && hotspotDetail.canonicalTopic !== selectedHotspotTopic ? (
-                  <p className="mt-1 text-[11px] text-secondary-text">{copy.canonicalTopicLabel}{hotspotDetail.canonicalTopic}</p>
+                  <p className="mt-1 text-[11px] text-secondary-text">{copy.canonicalTopicLabel}{localizeHotspotTopic(uiLanguage, hotspotDetail.canonicalTopic)}</p>
                 ) : null}
               </div>
               <div className="flex flex-wrap items-center gap-2">

@@ -8,6 +8,9 @@ from unittest.mock import Mock
 
 import pytest
 
+from types import SimpleNamespace
+from unittest.mock import patch
+
 from src.services.screening.models import Pick, ScreeningConfig
 from src.services.screening.config import Config as ScreeningRuntimeConfig
 from src.services.screening.post_analysis import run_post_analyzers
@@ -15,10 +18,26 @@ from src.services.screening.ranker import _parse_ranking_response_detail, rank_c
 from src.services.screening.scorer import normalized_factor_weights
 from src.services.screening_service import (
     _attach_candidate_explanations,
+    _build_candidate_reason,
+    _build_dsa_analysis_summary,
     _enrich_candidates_with_dsa,
     _normalize_candidate,
     _strategy_factor_weights,
 )
+
+
+def _with_report_language(language: str):
+    return patch(
+        "src.services.screening_service.get_config",
+        return_value=SimpleNamespace(report_language=language),
+    )
+
+
+@pytest.fixture(autouse=True)
+def _pin_screening_report_language():
+    """Pin explanation text language so assertions stay deterministic under any local .env."""
+    with _with_report_language("zh"):
+        yield
 
 
 def test_strategy_explanations_use_scorer_defaults_when_weights_are_omitted() -> None:
@@ -185,7 +204,7 @@ def test_llm_reason_does_not_replace_the_observed_local_selection_fallback() -> 
 
     assert [item["quality"] for item in result["why_selected"]] == ["inferred", "observed"]
     assert result["why_selected"][1]["code"] == "selection_outcome"
-    assert result["why_selected"][1]["text"] == "현재 종목 선별 후보에 포함됨"
+    assert result["why_selected"][1]["text"] == "已进入当前选股候选结果"
     assert result["explanation_quality"]["why_selected"] == "partial"
 
 
@@ -447,7 +466,7 @@ def test_summaryless_score_change_survives_normalization(
                           if item["source"] == f"post_analyzer:{analyzer}"]
         assert analyzer_items == [{
             "code": "post_analysis_score_delta",
-            "text": f"{analyzer} 후속 분석 완료, 점수 조정 {delta:+g} (요약 미제공)",
+            "text": f"{analyzer} 后分析已完成，评分调整 {delta:+g}（未提供摘要）",
             "source": f"post_analyzer:{analyzer}", "quality": quality, "value": delta,
         }]
         assert any(item["text"] == "独立排名理由" for item in result["why_selected"])
@@ -614,7 +633,7 @@ def test_accepted_ranker_rationale_survives_as_individual_inferred_items(rationa
     result = _attach_candidate_explanations(candidate)
     llm_items = [item for item in result["why_selected"] if item["source"] == "llm"]
     expected = {value for key, value in rationale.items() if key in {"reason", "thesis"}}
-    assert {item["text"] for item in llm_items} == (expected or {"모델이 순위 산정에 참여했습니다 (선정 이유 미제공)"})
+    assert {item["text"] for item in llm_items} == (expected or {"模型已参与排序（未提供入选理由）"})
     assert len(llm_items) == len({item["text"] for item in llm_items})
     assert all(item["quality"] == "inferred" for item in llm_items)
     assert all(item["text"] != rationale.get("risk") for item in result["why_selected"])
@@ -739,7 +758,7 @@ def test_usable_pre_enrichment_skips_refresh(monkeypatch, location, text_fields)
     assert metadata["warnings"] == ["cached warning"]
     result = _attach_candidate_explanations(candidates[0])
     assert {item["code"] for item in result["why_now"]} == {"news", "event"}
-    assert {item["text"] for item in result["why_now"]} == {"뉴스: current evidence", "이벤트: current evidence"}
+    assert {item["text"] for item in result["why_now"]} == {"消息：current evidence", "事件：current evidence"}
     assert result["explanation_quality"]["why_now"] == "ok"
 
 
@@ -785,7 +804,7 @@ def test_reasonless_accepted_llm_ranking_keeps_inferred_quality(monkeypatch, rat
         for _ in range(2):
             result = _attach_candidate_explanations(candidate, factor_weights={"value": 1})
             inferred = [item for item in result["why_selected"] if item["source"] == "llm"]
-            assert inferred == [{"code": "llm_ranking", "text": "모델이 순위 산정에 참여했습니다 (선정 이유 미제공)",
+            assert inferred == [{"code": "llm_ranking", "text": "模型已参与排序（未提供入选理由）",
                                  "source": "llm", "quality": "inferred"}]
             assert any(item["code"] == "top_factors" and item["quality"] == "observed"
                        for item in result["why_selected"])
@@ -806,3 +825,35 @@ def test_failed_llm_ranking_does_not_invent_inferred_participation(monkeypatch):
     result = _attach_candidate_explanations(_normalize_candidate(ranked.picks[0], 1), factor_weights={"value": 1})
     assert not any(item["source"] == "llm" for item in result["why_selected"])
     assert result["explanation_quality"]["why_selected"] == "ok"
+
+
+def test_screening_explanation_text_is_language_conditional() -> None:
+    candidate = {"llm_score": 90.0}
+    expectations = {
+        "zh": ("模型已参与排序（未提供入选理由）", "已进入当前选股候选结果", "暂无带来源的价格、消息或事件证据"),
+        "en": ("模型已参与排序（未提供入选理由）", "已进入当前选股候选结果", "暂无带来源的价格、消息或事件证据"),
+        "ko": ("모델이 순위 산정에 참여했습니다 (선정 이유 미제공)", "현재 종목 선별 후보에 포함됨", "출처가 있는 가격, 뉴스 또는 이벤트 근거가 없습니다"),
+    }
+    for language, (llm_text, outcome_text, awaiting_text) in expectations.items():
+        with _with_report_language(language):
+            result = _attach_candidate_explanations(dict(candidate))
+        assert [item["text"] for item in result["why_selected"]] == [llm_text, outcome_text]
+        assert [item["text"] for item in result["why_now"]] == [awaiting_text]
+
+
+def test_dsa_analysis_summary_and_candidate_reason_are_language_conditional() -> None:
+    quote = {"price": 10, "change_pct": 2.5}
+    fundamentals = {"coverage": {"income": "available"}}
+    news = {"results": [{"title": "T1"}]}
+    events = {"results": [{"title": "E1"}]}
+    item = {"factor_scores": {"value": 90.0}}
+    zh_summary = "DSA行情：现价 10，涨跌幅 2.5%；DSA基本面覆盖：income；DSA新闻：T1；DSA事件：E1"
+    ko_summary = "DSA 시세: 현재가 10, 등락률 2.5%；DSA 펀더멘털 제공 항목: income；DSA 뉴스：T1；DSA 이벤트：E1"
+    for language, expected_summary, expected_reason in (
+        ("zh", zh_summary, "主要因子：value 90.0"),
+        ("en", zh_summary, "主要因子：value 90.0"),
+        ("ko", ko_summary, "주요 요인: value 90.0"),
+    ):
+        with _with_report_language(language):
+            assert _build_dsa_analysis_summary({}, quote, fundamentals, news, events) == expected_summary
+            assert _build_candidate_reason(item, factor_weights={"value": 1.0})[0] == expected_reason

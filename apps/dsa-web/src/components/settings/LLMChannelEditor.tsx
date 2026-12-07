@@ -27,7 +27,6 @@ import {
 } from './llmProviderTemplates';
 import { LLM_CHANNEL_EDITOR_TEXT, type LlmChannelEditorLocale } from './llmChannelEditorText';
 import { SettingsHelpButton } from './SettingsHelpButton';
-import { LLM_CHANNEL_EDITOR_TEXT } from './llmChannelEditorText';
 
 const PROTOCOL_OPTIONS: Array<{ value: ChannelProtocol; label: string }> = [
   { value: 'openai', label: 'OpenAI Compatible' },

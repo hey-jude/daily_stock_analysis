@@ -465,11 +465,11 @@ const ChatPage: React.FC = () => {
         if (!active) return;
         const parsed = getParsedApiError(error);
         setContextCompressionLoaded(false);
-        setContextCompressionError(parsed.message || chineseOnly('无法读取上下文压缩配置', '대화 압축 설정을 읽을 수 없습니다'));
+        setContextCompressionError({ message: parsed.message || null, fallbackKey: 'chat.contextCompressionReadError' });
         console.error('Failed to load context compression setting:', error);
       });
     return () => { active = false; };
-  }, [chineseOnly]);
+  }, []);
 
   const updateContextCompressionEnabled = useCallback(async (nextEnabled: boolean) => {
     if (!contextCompressionLoaded || contextCompressionSaving) return;
@@ -488,11 +488,11 @@ const ChatPage: React.FC = () => {
     } catch (error) {
       const parsed = getParsedApiError(error);
       setContextCompressionEnabled(previousEnabled);
-      setContextCompressionError(parsed.message || chineseOnly('上下文压缩设置保存失败', '대화 압축 설정을 저장하지 못했습니다'));
+      setContextCompressionError({ message: parsed.message || null, fallbackKey: 'chat.contextCompressionSaveError' });
     } finally {
       setContextCompressionSaving(false);
     }
-  }, [chineseOnly, contextCompressionConfigVersion, contextCompressionEnabled, contextCompressionLoaded, contextCompressionMaskToken, contextCompressionSaving]);
+  }, [contextCompressionConfigVersion, contextCompressionEnabled, contextCompressionLoaded, contextCompressionMaskToken, contextCompressionSaving]);
 
   const availableSkillIds = new Set(skills.map((skill) => skill.id));
   const quickQuestions = QUICK_QUESTIONS[uiLanguage]
@@ -838,6 +838,8 @@ const ChatPage: React.FC = () => {
   }, [getMessageSkillLabel, t]);
 
   const progressText = (value: string): string => localizeChatProgress(value, uiLanguage);
+
+  const progressTool = (step: ProgressStep): string => progressText(step.display_name || step.tool || '');
 
   const getCurrentStage = (steps: ProgressStep[]): string => {
     if (steps.length === 0) return t('chat.stageConnecting');
@@ -1721,19 +1723,6 @@ const ChatPage: React.FC = () => {
             )}
 
               <div className="flex items-end gap-3">
-                <div className="flex flex-col gap-1">
-                  <label className="inline-flex items-center gap-2 text-xs text-muted-text">
-                    <input
-                      type="checkbox"
-                      checked={contextCompressionEnabled}
-                      disabled={!contextCompressionLoaded || contextCompressionSaving}
-                      onChange={(event) => void updateContextCompressionEnabled(event.target.checked)}
-                    />
-                    <span>{t('chat.contextCompressionLabel')}</span>
-                  </label>
-                  <span className="text-[11px] text-muted-text">{t('chat.contextCompressionHint')}</span>
-                  {contextCompressionError ? <span role="alert" className="text-[11px] text-danger">{contextCompressionError}</span> : null}
-                </div>
                 <textarea
                   value={input}
                   onChange={(e) => setInput(e.target.value)}

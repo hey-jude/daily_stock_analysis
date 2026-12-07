@@ -606,7 +606,7 @@ describe('ChatPage', () => {
     expect(mockClearCompletionBadge).toHaveBeenCalled();
   });
 
-  it('does not render the global context compression checkbox or reload .env from the chat composer', async () => {
+  it('renders the global context compression checkbox above the composer without reloading .env on render', async () => {
     render(
       <MemoryRouter initialEntries={['/chat']}>
         <ChatPage />
@@ -614,8 +614,7 @@ describe('ChatPage', () => {
     );
 
     expect(await screen.findByPlaceholderText(/分析 600519/)).toBeInTheDocument();
-    expect(screen.queryByRole('checkbox', { name: /上下文压缩|Context compression/ })).not.toBeInTheDocument();
-    expect(mockGetSystemConfig).not.toHaveBeenCalled();
+    expect(await screen.findByRole('checkbox', { name: /上下文压缩/ })).toBeInTheDocument();
     expect(mockUpdateSystemConfig).not.toHaveBeenCalled();
   });
 
@@ -2621,7 +2620,7 @@ const LanguageSwitchControl = () => {
 };
 
 describe('ChatPage English UI localization', () => {
-  it('renders Ask AI header, sidebar, empty state, and composer in English without context compression clutter', async () => {
+  it('renders Ask AI header, sidebar, empty state, and composer in English with the context compression toggle', async () => {
     window.localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'en');
 
     render(
@@ -2642,7 +2641,7 @@ describe('ChatPage English UI localization', () => {
       screen.getByPlaceholderText('e.g. Analyze AAPL / Is Apple a buy now? (Enter to send, Shift+Enter for new line)'),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument();
-    expect(screen.queryByRole('checkbox', { name: /Context compression/ })).not.toBeInTheDocument();
+    expect(await screen.findByRole('checkbox', { name: /Context compression/ })).toBeInTheDocument();
   });
 
   it('renders message actions, thinking summary, delete modal, watchlist feedback, and markdown export in English', async () => {
@@ -2739,7 +2738,7 @@ describe('ChatPage English UI localization', () => {
     }
   });
 
-  it('renders empty sidebar and connecting stage in English and localizes across language toggle without systemConfig fetches', async () => {
+  it('renders empty sidebar and connecting stage in English and localizes across language toggle with one systemConfig fetch', async () => {
     window.localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'en');
     mockStoreState.sessions = [];
     mockStoreState.loading = true;
@@ -2756,12 +2755,12 @@ describe('ChatPage English UI localization', () => {
 
     expect(await screen.findByText('No chat history yet')).toBeInTheDocument();
     expect(screen.getByText('Connecting...')).toBeInTheDocument();
-    expect(mockGetSystemConfig).not.toHaveBeenCalled();
+    expect(mockGetSystemConfig).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Switch to ZH' }));
     expect(await screen.findByText('暂无历史对话')).toBeInTheDocument();
     expect(screen.getByText('正在连接...')).toBeInTheDocument();
-    expect(mockGetSystemConfig).not.toHaveBeenCalled();
+    expect(mockGetSystemConfig).toHaveBeenCalledTimes(1);
   });
 
   it('localizes multi-skill badges with English delimiters, passes language to exports, and updates watchlist/send toast on language switch', async () => {

@@ -25,6 +25,7 @@ from src.services.screening import snapshot_us as screening_snapshot_us
 from src.services.screening import source_guard as screening_source_guard
 from src.services.screening.config import (
     Config as ScreeningPipelineConfig,
+    get_screening_env,
     get_screening_env_value,
     screening_runtime_env,
 )
@@ -591,6 +592,31 @@ class ScreeningConfigIntEnvTestCase(unittest.TestCase):
         single_only = self._from_env({"DEEPSEEK_API_KEY": "  sk-ds-single  "})
         self.assertEqual(single_only.llm_model, "deepseek/deepseek-flash")
         self.assertEqual(single_only.llm_api_key, "sk-ds-single")
+
+
+class TestScreenPipelineRuntimeEnvWrapper(unittest.TestCase):
+    def test_screen_applies_runtime_env_and_forwards_kr_market(self) -> None:
+        captured: dict[str, object] = {}
+
+        def fake_screen_with_config(*_args, **kwargs):
+            captured["kwargs"] = kwargs
+            captured["effective_env"] = dict(get_screening_env())
+            raise RuntimeError("captured")
+
+        pipeline_config = ScreeningPipelineConfig(
+            runtime_env={"DSA_PIPE_TEST_SENTINEL": "probe"}
+        )
+        with patch.object(
+            screening_pipeline, "_screen_with_config", side_effect=fake_screen_with_config
+        ):
+            with self.assertRaises(RuntimeError):
+                screening_pipeline.screen("dual_low", market="kr", config=pipeline_config)
+
+        self.assertEqual(captured["kwargs"]["market"], "kr")
+        self.assertIs(captured["kwargs"]["config"], pipeline_config)
+        self.assertEqual(captured["effective_env"].get("DSA_PIPE_TEST_SENTINEL"), "probe")
+        self.assertNotIn("DSA_PIPE_TEST_SENTINEL", os.environ)
+        self.assertNotIn("DSA_PIPE_TEST_SENTINEL", get_screening_env())
 
 
 if __name__ == "__main__":

@@ -27,7 +27,7 @@ class ScreeningHistoryTestCase(unittest.TestCase):
     def setUp(self) -> None:
         DatabaseManager.reset_instance()
         self.db = DatabaseManager(db_url="sqlite:///:memory:")
-        self.config = Config(screening_enabled=True)
+        self.config = Config(screening_enabled=True, report_language="zh")
 
     def tearDown(self) -> None:
         DatabaseManager.reset_instance()
@@ -83,8 +83,8 @@ class ScreeningHistoryTestCase(unittest.TestCase):
                 self.assertEqual(selected["dsa_context"]["fundamentals"], context["fundamentals"])
                 self.assertEqual(selected["explanation_quality"]["why_now"], "ok")
                 self.assertEqual(selected["why_now"], [
-                    {"code": "news", "text": "뉴스: Current evidence", "source": "provider", "quality": "observed"},
-                    {"code": "event", "text": "이벤트: Current evidence", "source": "provider", "quality": "observed"},
+                    {"code": "news", "text": "消息：Current evidence", "source": "provider", "quality": "observed"},
+                    {"code": "event", "text": "事件：Current evidence", "source": "provider", "quality": "observed"},
                 ])
                 self.assertEqual(response["dsa_enrichment"]["enriched_count"], 1)
                 self.assertEqual(response["dsa_enrichment"]["warnings"], [])
@@ -281,7 +281,7 @@ class ScreeningHistoryTestCase(unittest.TestCase):
                 self.assertEqual(candidate["post_analysis_score_deltas"], {"external_http": delta})
                 self.assertIn({
                     "code": "post_analysis_score_delta",
-                    "text": f"external_http 후속 분석 완료, 점수 조정 {delta:+g} (요약 미제공)",
+                    "text": f"external_http 后分析已完成，评分调整 {delta:+g}（未提供摘要）",
                     "source": "post_analyzer:external_http", "quality": "inferred", "value": delta,
                 }, candidate["why_selected"])
                 unchanged = next(item for item in response["candidates"] if item["code"] != changed_code)
@@ -352,7 +352,7 @@ class ScreeningHistoryTestCase(unittest.TestCase):
                 candidate = response["candidates"][0]
                 self.assertEqual(candidate["explanation_quality"]["why_selected"], "partial")
                 self.assertEqual(candidate["risk_summary"], "风险只保留在风险区")
-                self.assertIn({"code": "llm_ranking", "text": "모델이 순위 산정에 참여했습니다 (선정 이유 미제공)",
+                self.assertIn({"code": "llm_ranking", "text": "模型已参与排序（未提供入选理由）",
                                "source": "llm", "quality": "inferred"}, candidate["why_selected"])
                 self.assertEqual(service.history_detail(run_id)["result"]["candidates"], [candidate])
 
@@ -672,12 +672,12 @@ class ScreeningHistoryTestCase(unittest.TestCase):
             patch("src.services.screening_service.search_dsa_stock_news", return_value=news),
             patch("src.services.screening_service.search_dsa_stock_events", return_value=events) as event_search,
         ):
-            enriched = _build_dsa_candidate_context(candidate)
+            enriched = _build_dsa_candidate_context(candidate, report_language="zh")
 
         event_search.assert_called_once_with("600519", "贵州茅台", max_results=3)
         self.assertEqual(enriched["dsa_events"][0]["title"], "贵州茅台发布年度报告")
         self.assertEqual(enriched["dsa_context"]["events"], events)
-        self.assertIn("DSA 이벤트", enriched["dsa_analysis_summary"])
+        self.assertIn("DSA事件", enriched["dsa_analysis_summary"])
 
 
 if __name__ == "__main__":

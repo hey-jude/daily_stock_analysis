@@ -31,7 +31,8 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 from data_provider.board_rankings import is_broad_hotspot_board
-from src.config import Config, get_configured_llm_models, normalize_llm_channel_api_surface
+from src.config import Config, get_config, get_configured_llm_models, normalize_llm_channel_api_surface
+from src.report_language import normalize_report_language
 from src.services.screening import REFERENCE_PROJECT, REFERENCE_REVISION, __version__ as SCREENING_VERSION
 from src.services.screening import hotspot as screening_hotspot
 from src.services.screening.config import (
@@ -1285,6 +1286,7 @@ class ScreeningService:
         candidates = _normalize_candidates(
             raw_data,
             factor_weights=strategy_factor_weights,
+            report_language=getattr(self.config, "report_language", None),
         )
         selected = candidates[:max_results]
         _emit_screening_progress(
@@ -1292,11 +1294,16 @@ class ScreeningService:
             92,
             "正在补充入选股票的新闻与事件",
         )
-        selected, dsa_enrichment = _enrich_candidates_with_dsa(selected, candidate_context_cache=candidate_context_cache)
+        selected, dsa_enrichment = _enrich_candidates_with_dsa(
+            selected,
+            candidate_context_cache=candidate_context_cache,
+            report_language=getattr(self.config, "report_language", None),
+        )
         selected = [
             _attach_candidate_explanations(
                 candidate,
                 factor_weights=strategy_factor_weights,
+                report_language=getattr(self.config, "report_language", None),
             )
             for candidate in selected
         ]
@@ -2035,6 +2042,7 @@ def _build_screening_runtime_env(config: Config, *, max_results: Optional[int] =
     put_default("DAILY_SOURCE", "auto")
     put_default("DAILY_FETCH_RETRIES", str(DSA_SCREENING_DAILY_FETCH_RETRIES))
     put_default("DAILY_FETCH_MAX_WORKERS", "1")
+    put("REPORT_LANGUAGE", normalize_report_language(getattr(config, "report_language", None)))
     put("LLM_CANDIDATE_CONTEXT_ENABLED", "false")
     put_default("LLM_CANDIDATE_CONTEXT_PROVIDERS", DSA_SCREENING_CANDIDATE_CONTEXT_PROVIDERS)
     put_default("LLM_CANDIDATE_MULTIPLIER", str(DSA_SCREENING_LLM_CANDIDATE_MULTIPLIER))
@@ -3633,6 +3641,7 @@ def _enrich_candidates_with_dsa(
     candidates: List[Dict[str, Any]],
     *,
     candidate_context_cache: Optional[Dict[str, Dict[str, Any]]] = None,
+    report_language: Any = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     enriched_count = 0
     warnings: List[str] = []
@@ -3671,6 +3680,7 @@ def _enrich_candidates_with_dsa(
                 include_news=True,
                 include_fundamentals=True,
                 profile="post_rank_full",
+                report_language=report_language,
             )
             candidate.update(enriched)
             if enriched.get("dsa_context", {}).get("enriched"):
@@ -3735,6 +3745,7 @@ def _build_dsa_candidate_context(
     include_events: bool = True,
     include_fundamentals: bool = True,
     profile: str = "post_rank_full",
+    report_language: Any = None,
 ) -> Dict[str, Any]:
     code = _env_text(candidate.get("code"))
     name = _env_text(candidate.get("name"))
@@ -3841,7 +3852,7 @@ def _build_dsa_candidate_context(
             "results": [],
         }
 
-    summary = _build_dsa_analysis_summary(candidate, quote, fundamentals, news, events)
+    summary = _build_dsa_analysis_summary(candidate, quote, fundamentals, news, events, report_language=report_language)
     context = {
         "enriched": bool(quote or fundamentals or news.get("results") or events.get("results")),
         "profile": profile,
@@ -3866,6 +3877,19 @@ def _first_non_empty(*values: Any) -> Any:
         if value not in (None, ""):
             return value
     return None
+
+
+def _screening_report_language(language: Any = None) -> str:
+    if language is not None:
+        return normalize_report_language(language)
+    try:
+        return normalize_report_language(get_config().report_language)
+    except Exception:
+        return "zh"
+
+
+def _is_korean_report(language: Any = None) -> bool:
+    return _screening_report_language(language) == "ko"
 
 
 def _compact_fundamental_context(context: Any) -> Dict[str, Any]:
@@ -3895,35 +3919,48 @@ def _build_dsa_analysis_summary(
     fundamentals: Dict[str, Any],
     news: Dict[str, Any],
     events: Optional[Dict[str, Any]] = None,
+    *,
+    report_language: Any = None,
 ) -> str:
     parts: List[str] = []
+    korean = _is_korean_report(report_language)
     price = _first_non_empty(quote.get("price"), candidate.get("price"))
     change_pct = _first_non_empty(quote.get("change_pct"), candidate.get("change_pct"))
     if price is not None:
-        text = f"DSA 시세: 현재가 {price}"
-        if change_pct is not None:
-            text += f", 등락률 {change_pct}%"
+        if korean:
+            text = f"DSA 시세: 현재가 {price}"
+            if change_pct is not None:
+                text += f", 등락률 {change_pct}%"
+        else:
+            text = f"DSA行情：现价 {price}"
+            if change_pct is not None:
+                text += f"，涨跌幅 {change_pct}%"
         parts.append(text)
 
     coverage = fundamentals.get("coverage") if isinstance(fundamentals, dict) else {}
     if isinstance(coverage, dict) and coverage:
         available_blocks = [key for key, value in coverage.items() if str(value).lower() in {"available", "partial"}]
         if available_blocks:
-            parts.append(f"DSA 펀더멘털 제공 항목: {', '.join(available_blocks[:4])}")
+            if korean:
+                parts.append(f"DSA 펀더멘털 제공 항목: {', '.join(available_blocks[:4])}")
+            else:
+                parts.append(f"DSA基本面覆盖：{', '.join(available_blocks[:4])}")
 
     news_results = news.get("results") if isinstance(news, dict) else []
     if isinstance(news_results, list) and news_results:
         titles = [str(item.get("title") or "").strip() for item in news_results if isinstance(item, dict)]
         titles = [title for title in titles if title]
         if titles:
-            parts.append(f"DSA 뉴스: {'；'.join(titles[:2])}")
+            label = "DSA 뉴스" if korean else "DSA新闻"
+            parts.append(f"{label}：{'；'.join(titles[:2])}")
 
     event_results = events.get("results") if isinstance(events, dict) else []
     if isinstance(event_results, list) and event_results:
         titles = [str(item.get("title") or "").strip() for item in event_results if isinstance(item, dict)]
         titles = [title for title in titles if title]
         if titles:
-            parts.append(f"DSA 이벤트: {'；'.join(titles[:2])}")
+            label = "DSA 이벤트" if korean else "DSA事件"
+            parts.append(f"{label}：{'；'.join(titles[:2])}")
 
     if not parts:
         return ""
@@ -3961,6 +3998,7 @@ def _normalize_candidates(
     raw: Any,
     *,
     factor_weights: Optional[Dict[str, float]] = None,
+    report_language: Any = None,
 ) -> List[Dict[str, Any]]:
     data = _to_plain(raw)
     items = data
@@ -3972,7 +4010,7 @@ def _normalize_candidates(
     if not isinstance(items, list):
         return []
     return [
-        _normalize_candidate(item, index + 1, factor_weights=factor_weights)
+        _normalize_candidate(item, index + 1, factor_weights=factor_weights, report_language=report_language)
         for index, item in enumerate(items)
     ]
 
@@ -3982,6 +4020,7 @@ def _normalize_candidate(
     rank: int,
     *,
     factor_weights: Optional[Dict[str, float]] = None,
+    report_language: Any = None,
 ) -> Dict[str, Any]:
     item = _remove_non_finite_json_values(_to_plain(raw))
     if not isinstance(item, dict):
@@ -3993,7 +4032,7 @@ def _normalize_candidate(
     dsa_analysis_summary = (
         item.get("dsa_analysis_summary")
         or source.get("dsa_analysis_summary")
-        or _extract_dsa_analysis_summary_from_context(dsa_context)
+        or _extract_dsa_analysis_summary_from_context(dsa_context, report_language=report_language)
     )
     explicit_reason = (
         item.get("reason")
@@ -4051,6 +4090,7 @@ def _normalize_candidate(
         reason, reason_source, reason_quality = _build_candidate_reason(
             normalized,
             factor_weights=factor_weights,
+            report_language=report_language,
         )
         normalized.update(reason=reason, reason_source=reason_source, reason_quality=reason_quality)
     return normalized
@@ -4136,8 +4176,10 @@ def _attach_candidate_explanations(
     candidate: Dict[str, Any],
     *,
     factor_weights: Optional[Dict[str, float]] = None,
+    report_language: Any = None,
 ) -> Dict[str, Any]:
     """Attach deterministic, provenance-aware candidate explanations."""
+    korean = _is_korean_report(report_language)
     normalized = dict(candidate)
     why_selected: List[Dict[str, Any]] = []
     why_now: List[Dict[str, Any]] = []
@@ -4182,7 +4224,9 @@ def _attach_candidate_explanations(
         and math.isfinite(float(llm_score))
     ):
         add_selection(
-            "llm_ranking", "모델이 순위 산정에 참여했습니다 (선정 이유 미제공)", "llm", "inferred",
+            "llm_ranking",
+            "모델이 순위 산정에 참여했습니다 (선정 이유 미제공)" if korean else "模型已参与排序（未提供入选理由）",
+            "llm", "inferred",
         )
 
     factors = candidate.get("factor_scores")
@@ -4201,7 +4245,11 @@ def _attach_candidate_explanations(
         )[:3]
         if top_factors:
             text = "、".join(f"{key} {value:.1f}" for key, value, _weight in top_factors)
-            add_selection("top_factors", f"핵심 요인: {text}", "screening", "observed")
+            add_selection(
+                "top_factors",
+                f"핵심 요인: {text}" if korean else f"核心因子：{text}",
+                "screening", "observed",
+            )
 
     if isinstance(summaries, dict):
         for analyzer, value in summaries.items():
@@ -4228,7 +4276,9 @@ def _attach_candidate_explanations(
             analyzer_name = str(analyzer).strip() or "unknown"
             add_selection(
                 "post_analysis_score_delta",
-                f"{analyzer_name} 후속 분석 완료, 점수 조정 {delta:+g} (요약 미제공)",
+                f"{analyzer_name} 후속 분석 완료, 점수 조정 {delta:+g} (요약 미제공)"
+                if korean
+                else f"{analyzer_name} 后分析已完成，评分调整 {delta:+g}（未提供摘要）",
                 f"post_analyzer:{analyzer_name}",
                 _post_analysis_summary_quality(candidate, analyzer_name),
                 value=float(delta),
@@ -4238,7 +4288,7 @@ def _attach_candidate_explanations(
         why_selected.append(
             _explanation_item(
                 "selection_outcome",
-                "현재 종목 선별 후보에 포함됨",
+                "현재 종목 선별 후보에 포함됨" if korean else "已进入当前选股候选结果",
                 source="screening",
                 quality="observed",
             )
@@ -4258,7 +4308,7 @@ def _attach_candidate_explanations(
             why_now.append(
                 _explanation_item(
                     "news",
-                    f"뉴스: {_timing_evidence_text(news)}",
+                    f"뉴스: {_timing_evidence_text(news)}" if korean else f"消息：{_timing_evidence_text(news)}",
                     source=str(news.get("source")).strip(),
                     quality="observed",
                 )
@@ -4278,7 +4328,7 @@ def _attach_candidate_explanations(
             why_now.append(
                 _explanation_item(
                     "event",
-                    f"이벤트: {_timing_evidence_text(event)}",
+                    f"이벤트: {_timing_evidence_text(event)}" if korean else f"事件：{_timing_evidence_text(event)}",
                     source=str(event.get("source")).strip(),
                     quality="observed",
                 )
@@ -4293,7 +4343,7 @@ def _attach_candidate_explanations(
             why_now.append(
                 _explanation_item(
                     "quote_change_pct",
-                    f"등락률: {change_pct:+.2f}%",
+                    f"등락률: {change_pct:+.2f}%" if korean else f"涨跌幅：{change_pct:+.2f}%",
                     source="realtime_quote",
                     quality="observed",
                     value=change_pct,
@@ -4305,7 +4355,7 @@ def _attach_candidate_explanations(
             why_now.append(
                 _explanation_item(
                     "quote_amount",
-                    f"거래대금: {amount:.2f}",
+                    f"거래대금: {amount:.2f}" if korean else f"成交额：{amount:.2f}",
                     source="realtime_quote",
                     quality="observed",
                     value=amount,
@@ -4319,7 +4369,7 @@ def _attach_candidate_explanations(
             why_now.append(
                 _explanation_item(
                     "llm_catalyst",
-                    f"모델 촉매 판단: {'、'.join(catalyst_text)}",
+                    f"모델 촉매 판단: {'、'.join(catalyst_text)}" if korean else f"模型催化判断：{'、'.join(catalyst_text)}",
                     source="llm",
                     quality="inferred",
                 )
@@ -4329,7 +4379,7 @@ def _attach_candidate_explanations(
         why_now.append(
             _explanation_item(
                 "awaiting_evidence",
-                "출처가 있는 가격, 뉴스 또는 이벤트 근거가 없습니다",
+                "출처가 있는 가격, 뉴스 또는 이벤트 근거가 없습니다" if korean else "暂无带来源的价格、消息或事件证据",
                 source="screening",
                 quality="unknown",
             )
@@ -4428,7 +4478,7 @@ def _extract_dsa_events_from_context(context: Any) -> List[Dict[str, Any]]:
     return [item for item in results if isinstance(item, dict)]
 
 
-def _extract_dsa_analysis_summary_from_context(context: Any) -> str:
+def _extract_dsa_analysis_summary_from_context(context: Any, report_language: Any = None) -> str:
     if not isinstance(context, dict):
         return ""
     for key in ("dsa_analysis_summary", "analysis_summary", "summary"):
@@ -4446,7 +4496,7 @@ def _extract_dsa_analysis_summary_from_context(context: Any) -> str:
         return ""
     quote = context.get("quote") if isinstance(context.get("quote"), dict) else {}
     fundamentals = context.get("fundamentals") if isinstance(context.get("fundamentals"), dict) else {}
-    return _build_dsa_analysis_summary({}, quote, fundamentals, {"results": news_items})
+    return _build_dsa_analysis_summary({}, quote, fundamentals, {"results": news_items}, report_language=report_language)
 
 
 def _first_present(primary: Dict[str, Any], source: Dict[str, Any], *keys: str) -> Any:
@@ -4462,6 +4512,7 @@ def _build_candidate_reason(
     item: Dict[str, Any],
     *,
     factor_weights: Optional[Dict[str, float]] = None,
+    report_language: Any = None,
 ) -> Tuple[str, str, str]:
     summaries = item.get("post_analysis_summaries")
     if isinstance(summaries, dict):
@@ -4494,7 +4545,10 @@ def _build_candidate_reason(
             factor_text = "、".join(
                 f"{key} {value:.1f}" for key, value, _weight in top_factors
             )
-            parts.append(f"주요 요인: {factor_text}")
+            if _is_korean_report(report_language):
+                parts.append(f"주요 요인: {factor_text}")
+            else:
+                parts.append(f"主要因子：{factor_text}")
     reason = "；".join(parts)
     return (reason, "screening", "observed") if reason else ("", "", "")
 

@@ -79,6 +79,8 @@ def fetch_snapshot_with_fallback(
     """Try live sources, optionally falling back to the last-good snapshot."""
     if market == "us":
         return _fetch_us_snapshot_with_fallback(required_columns)
+    if market == "kr":
+        return _fetch_kr_snapshot(required_columns)
 
     errors = []
     required = required_columns or []
@@ -150,6 +152,37 @@ def _fetch_us_snapshot_with_fallback(
     missing = _missing_required_columns(df, required_columns or [])
     if missing:
         logger.warning("US snapshot missing columns: %s", ",".join(missing))
+    return df
+
+
+def _fetch_kr_snapshot(required_columns: list[str] | None = None) -> pd.DataFrame:
+    """Fetch the bundled Korean large-cap sample via yfinance."""
+    from src.services.screening.snapshot_us import fetch_us_snapshot
+    from src.data.stock_index_loader import get_stock_index_candidate_paths
+
+    ticker_names: dict[str, str] = {}
+    for path in get_stock_index_candidate_paths():
+        try:
+            rows = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        ticker_names = {
+            str(row[0]).strip(): str(row[2]).strip()
+            for row in rows
+            if isinstance(row, list) and len(row) > 8
+            and row[6] == "KR" and row[7] == "stock" and row[8]
+            and str(row[0]).upper().endswith((".KS", ".KQ"))
+        }
+        if ticker_names:
+            break
+    if not ticker_names:
+        raise RuntimeError("Korean screening universe is unavailable")
+    df = fetch_us_snapshot(tickers=sorted(ticker_names))
+    df["name"] = df["code"].map(ticker_names)
+    df.attrs["snapshot_source"] = "yfinance_kr_sample"
+    missing_columns = [column for column in (required_columns or []) if column not in df.columns]
+    if missing_columns:
+        raise RuntimeError(f"Korean snapshot missing required columns: {','.join(missing_columns)}")
     return df
 
 

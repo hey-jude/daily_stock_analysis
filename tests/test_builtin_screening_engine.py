@@ -30,9 +30,9 @@ SCREENING_ROOT = REPO_ROOT / "src" / "services" / "screening"
 # Original code written for this repo, not derived from AlphaSift: the
 # bundled-engine derivation notice does not apply to these files. Keep
 # this list explicit — anything not listed here is still checked.
-ORIGINAL_SCREENING_FILES = frozenset({"factor_mapping.py"})
+ORIGINAL_SCREENING_FILES = frozenset({"factor_mapping.py", "hotspot_us.py"})
 # Original strategy YAML written for this repo, not derived from AlphaSift.
-ORIGINAL_STRATEGY_FILES = frozenset({"us_quality_value.yaml"})
+ORIGINAL_STRATEGY_FILES = frozenset({"us_quality_value.yaml", "kr_quality_value.yaml"})
 
 
 def test_screening_modelflare_channel_uses_shared_default_endpoint() -> None:
@@ -116,15 +116,71 @@ def test_bundled_strategies_are_loaded_from_the_internal_package() -> None:
         "capital_heat",
         "dual_low",
         "low_volatility_quality",
+        "kr_quality_value",
         "momentum_quality",
         "oversold_reversal",
         "quality_value",
         "shrink_pullback",
         "us_quality_value",
+        "us_momentum_quality",
         "volume_breakout",
     }
     assert strategies["dual_low"].screening.factor_weights["value"] < 0.40
     assert strategies["us_quality_value"].screening.market_scope == ["us"]
+    assert strategies["kr_quality_value"].screening.market_scope == ["kr"]
+
+
+def test_kr_quality_value_strategy_is_snapshot_only_and_kr_scoped() -> None:
+    from src.services.screening.filter import requires_daily_features
+
+    strategy = load_all_strategies(SCREENING_ROOT / "strategies")["kr_quality_value"]
+    assert strategy.screening.enabled is True
+    assert strategy.screening.market_scope == ["kr"]
+    assert requires_daily_features(strategy.screening.hard_filters) is False
+
+
+def test_kr_snapshot_uses_only_indexed_korean_tickers(monkeypatch, tmp_path) -> None:
+    import json
+
+    from src.data import stock_index_loader
+
+    index = tmp_path / "stocks.index.json"
+    index.write_text(json.dumps([
+        ["005930.KS", "005930.KS", "삼성전자", "", "", [], "KR", "stock", True],
+        ["AAPL", "AAPL", "Apple", "", "", [], "US", "stock", True],
+    ]), encoding="utf-8")
+    monkeypatch.setattr(stock_index_loader, "get_stock_index_candidate_paths", lambda: (index,))
+    monkeypatch.setattr(
+        "src.services.screening.snapshot_us.fetch_us_snapshot",
+        lambda tickers: pd.DataFrame([{"code": "005930.KS", "name": "005930.KS"}]),
+    )
+
+    result = screening_snapshot._fetch_kr_snapshot(["code", "name"])
+
+    assert result["name"].tolist() == ["삼성전자"]
+    assert result.attrs["snapshot_source"] == "yfinance_kr_sample"
+
+
+def test_kr_snapshot_accepts_present_but_unavailable_valuation_values(monkeypatch, tmp_path) -> None:
+    import json
+
+    from src.data import stock_index_loader
+
+    index = tmp_path / "stocks.index.json"
+    index.write_text(json.dumps([
+        ["005930.KS", "005930.KS", "삼성전자", "", "", [], "KR", "stock", True],
+    ]), encoding="utf-8")
+    monkeypatch.setattr(stock_index_loader, "get_stock_index_candidate_paths", lambda: (index,))
+    monkeypatch.setattr(
+        "src.services.screening.snapshot_us.fetch_us_snapshot",
+        lambda tickers: pd.DataFrame([{"code": "005930.KS", "name": "005930.KS", "pe_ratio": None, "pb_ratio": None}]),
+    )
+
+    result = screening_snapshot._fetch_kr_snapshot(["code", "pe_ratio", "pb_ratio"])
+
+    assert len(result) == 1
+    assert pd.isna(result.loc[0, "pe_ratio"])
+    assert pd.isna(result.loc[0, "pb_ratio"])
 
 
 def test_us_quality_value_strategy_is_snapshot_only_and_us_scoped() -> None:
@@ -133,6 +189,16 @@ def test_us_quality_value_strategy_is_snapshot_only_and_us_scoped() -> None:
     strategies = load_all_strategies(SCREENING_ROOT / "strategies")
     strategy = strategies["us_quality_value"]
 
+    assert strategy.screening.enabled is True
+    assert strategy.screening.market_scope == ["us"]
+    assert requires_daily_features(strategy.screening.hard_filters) is False
+    assert strategy.screening.hard_filters.exclude_st is False
+
+
+def test_us_momentum_quality_strategy_is_snapshot_only_and_us_scoped() -> None:
+    from src.services.screening.filter import requires_daily_features
+
+    strategy = load_all_strategies(SCREENING_ROOT / "strategies")["us_momentum_quality"]
     assert strategy.screening.enabled is True
     assert strategy.screening.market_scope == ["us"]
     assert requires_daily_features(strategy.screening.hard_filters) is False

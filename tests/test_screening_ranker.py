@@ -445,6 +445,8 @@ def test_search_injection_stays_in_data_through_ranking_retries_and_fallback(tra
     for call in calls:
         prompt = call["messages"][1]["content"]
         _assert_trust_messages([call], prompt)
+        assert "한국어로 작성한다" in call["messages"][0]["content"]
+        assert "모든 텍스트 값은 한국어로 작성하세요" in prompt
         assert attack not in call["messages"][0]["content"]
         assert prompt.count("\n## 输出要求\n") == 1
         assert "</data>" not in prompt and "<system>" not in prompt

@@ -196,8 +196,8 @@ def _enrich_info_fields(df: pd.DataFrame) -> None:
     """Best-effort enrichment of pe_ratio, pb_ratio, industry from yfinance info."""
     import yfinance as yf
 
-    needs_pe = df["pe_ratio"].isna().sum() > len(df) * 0.5
-    if not needs_pe:
+    needs_valuation = df["pe_ratio"].isna().any() or df["pb_ratio"].isna().any()
+    if not needs_valuation:
         return
 
     for idx in df.index:

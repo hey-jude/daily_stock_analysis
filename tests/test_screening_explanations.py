@@ -185,7 +185,7 @@ def test_llm_reason_does_not_replace_the_observed_local_selection_fallback() -> 
 
     assert [item["quality"] for item in result["why_selected"]] == ["inferred", "observed"]
     assert result["why_selected"][1]["code"] == "selection_outcome"
-    assert result["why_selected"][1]["text"] == "已进入当前选股候选结果"
+    assert result["why_selected"][1]["text"] == "현재 종목 선별 후보에 포함됨"
     assert result["explanation_quality"]["why_selected"] == "partial"
 
 
@@ -447,7 +447,7 @@ def test_summaryless_score_change_survives_normalization(
                           if item["source"] == f"post_analyzer:{analyzer}"]
         assert analyzer_items == [{
             "code": "post_analysis_score_delta",
-            "text": f"{analyzer} 后分析已完成，评分调整 {delta:+g}（未提供摘要）",
+            "text": f"{analyzer} 후속 분석 완료, 점수 조정 {delta:+g} (요약 미제공)",
             "source": f"post_analyzer:{analyzer}", "quality": quality, "value": delta,
         }]
         assert any(item["text"] == "独立排名理由" for item in result["why_selected"])
@@ -614,7 +614,7 @@ def test_accepted_ranker_rationale_survives_as_individual_inferred_items(rationa
     result = _attach_candidate_explanations(candidate)
     llm_items = [item for item in result["why_selected"] if item["source"] == "llm"]
     expected = {value for key, value in rationale.items() if key in {"reason", "thesis"}}
-    assert {item["text"] for item in llm_items} == (expected or {"模型已参与排序（未提供入选理由）"})
+    assert {item["text"] for item in llm_items} == (expected or {"모델이 순위 산정에 참여했습니다 (선정 이유 미제공)"})
     assert len(llm_items) == len({item["text"] for item in llm_items})
     assert all(item["quality"] == "inferred" for item in llm_items)
     assert all(item["text"] != rationale.get("risk") for item in result["why_selected"])
@@ -739,7 +739,7 @@ def test_usable_pre_enrichment_skips_refresh(monkeypatch, location, text_fields)
     assert metadata["warnings"] == ["cached warning"]
     result = _attach_candidate_explanations(candidates[0])
     assert {item["code"] for item in result["why_now"]} == {"news", "event"}
-    assert {item["text"] for item in result["why_now"]} == {"消息：current evidence", "事件：current evidence"}
+    assert {item["text"] for item in result["why_now"]} == {"뉴스: current evidence", "이벤트: current evidence"}
     assert result["explanation_quality"]["why_now"] == "ok"
 
 
@@ -785,7 +785,7 @@ def test_reasonless_accepted_llm_ranking_keeps_inferred_quality(monkeypatch, rat
         for _ in range(2):
             result = _attach_candidate_explanations(candidate, factor_weights={"value": 1})
             inferred = [item for item in result["why_selected"] if item["source"] == "llm"]
-            assert inferred == [{"code": "llm_ranking", "text": "模型已参与排序（未提供入选理由）",
+            assert inferred == [{"code": "llm_ranking", "text": "모델이 순위 산정에 참여했습니다 (선정 이유 미제공)",
                                  "source": "llm", "quality": "inferred"}]
             assert any(item["code"] == "top_factors" and item["quality"] == "observed"
                        for item in result["why_selected"])

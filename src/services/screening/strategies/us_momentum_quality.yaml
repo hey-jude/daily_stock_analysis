@@ -1,0 +1,62 @@
+# Derived from AlphaSift revision 9f522747caafd3c0b1ddb7e14d5cf44c8580b6cf.
+# Licensed under Apache-2.0 and modified for daily_stock_analysis.
+# US snapshot-only trend and quality strategy.
+name: us_momentum_quality
+display_name: 美股趋势质量
+description: 面向美股大盘的趋势与质量候选，关注温和动量、成交活跃度和稳定性
+version: "1.0"
+category: momentum
+tags: [us, momentum, quality, large_cap, snapshot_only]
+style:
+  risk_profile: balanced
+  holding_period: watchlist
+  execution_style: trend_quality
+  market_regime: [risk_on, trend, neutral]
+  capital_profile: high_liquidity
+  ui_badge: 趋势质量
+
+screening:
+  enabled: true
+  market_scope: [us]
+  hard_filters:
+    exclude_st: false
+    amount_min: 20000000
+    market_cap_min: 2000000000
+    change_pct_min: 0.0
+    change_pct_max: 6.0
+    price_min: 5
+    volume_ratio_min: 0.8
+  tech_weight: 0.20
+  factor_weights:
+    momentum: 0.30
+    stability: 0.24
+    liquidity: 0.20
+    activity: 0.14
+    value: 0.08
+    size: 0.04
+  scoring_profile:
+    momentum_chase_start_pct: 4.0
+    momentum_chase_penalty_slope: 16.0
+    activity_ideal_volume_ratio: 1.4
+    stability_hot_change_pct: 5.0
+    stability_high_volume_ratio: 4.0
+  risk_profile:
+    chase_change_pct: 6.0
+    abnormal_volume_ratio: 5.0
+    low_llm_confidence: 0.45
+  portfolio_profile:
+    max_same_bucket: 2
+    concentration_penalty: 3.5
+    buckets:
+      Technology: [Technology, Software, Semiconductor, Hardware, Internet]
+      Financials: [Financial, Bank, Insurance, Capital Markets]
+      Healthcare: [Healthcare, Drug, Biotechnology, Medical]
+      Consumer: [Consumer, Retail, Food, Beverage, Apparel, Restaurant]
+      Energy: [Energy, Oil, Gas]
+      Industrials: [Industrials, Aerospace, Defense, Machinery]
+      Utilities: [Utilities, Electric, Water]
+      Communication: [Communication, Media, Telecom]
+  ranking_hints: |
+    Prefer liquid US large caps with moderate positive momentum and stable price action.
+    Avoid sharp single-session spikes and weak liquidity; use valuation only as a secondary signal.
+  max_output: 5

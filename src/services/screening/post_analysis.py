@@ -341,11 +341,11 @@ def _scorecard_delta(
 
     cap = max(float(profile["score_delta_cap"]), 0.0)
     delta = round(max(min(delta, cap), -cap), 4)
-    summary = "本地后置评分: " + (
-        "、".join(tags) if tags else "未发现额外加分项"
+    summary = "로컬 후속 평가: " + (
+        "、".join(tags) if tags else "추가 가점 항목 없음"
     )
     if flags:
-        summary += f"；风险: {'、'.join(flags[:3])}"
+        summary += f"；위험: {'、'.join(flags[:3])}"
     return delta, _unique(flags), _unique(tags), summary
 
 

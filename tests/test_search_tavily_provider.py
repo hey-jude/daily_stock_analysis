@@ -154,6 +154,21 @@ class TestTavilySearchProvider(unittest.TestCase):
                 self.assertEqual(resp.results[0].published_date, expected_date)
                 self.assertEqual(_FakeTavilyClient.search_calls[0]["topic"], "news")
 
+    def test_us_share_class_search_uses_english_queries(self) -> None:
+        with self._patch_tavily({"results": []}):
+            service = SearchService(tavily_keys=["dummy_key"], searxng_public_instances_enabled=False)
+            service.search_stock_news("BRK-B", "Berkshire Hathaway Inc. New")
+            service.search_stock_events("BRK-B", "Berkshire Hathaway Inc. New")
+
+        queries = [call["query"] for call in _FakeTavilyClient.search_calls]
+        self.assertEqual(queries, [
+            "Berkshire Hathaway Inc. New BRK-B stock latest news",
+            "Berkshire Hathaway Inc. New (earnings report OR insider selling OR quarterly results)",
+        ])
+        self.assertTrue(service._is_us_stock("BRK-B"))
+        self.assertTrue(service._is_foreign_stock("BRK.B"))
+        self.assertFalse(service._is_foreign_stock("600519"))
+
     def test_korean_stock_search_sends_bilingual_names_and_korean_keywords(self) -> None:
         with self._patch_tavily({"results": []}):
             service = SearchService(

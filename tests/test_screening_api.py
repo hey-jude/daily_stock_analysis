@@ -2654,7 +2654,7 @@ class ScreeningOpportunitiesApiTestCase(unittest.TestCase):
         self.assertTrue(candidate["dsa_context"]["enriched"])
         self.assertEqual(candidate["dsa_news"][0]["title"], "贵州茅台最新公告")
         self.assertEqual(candidate["dsa_events"][0]["title"], "贵州茅台年度报告")
-        self.assertIn("DSA行情", candidate["dsa_analysis_summary"])
+        self.assertIn("DSA 시세", candidate["dsa_analysis_summary"])
         self.assertEqual(payload["dsa_enrichment"]["enriched_count"], 1)
 
     def test_screen_reuses_screening_dsa_context_without_refetch(self) -> None:

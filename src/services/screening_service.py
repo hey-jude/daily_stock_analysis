@@ -40,6 +40,7 @@ from src.services.screening.config import (
     resolve_screening_env,
     screening_runtime_env,
 )
+from src.services.screening.hotspot_us import DsaUsSectorHotspotProvider
 from src.services.screening.pipeline import screen as run_screening_pipeline
 from src.services.screening.source_guard import parse_source_timeout_seconds
 from src.services.screening.strategy import list_strategies as load_screening_strategies
@@ -119,10 +120,16 @@ def _resolve_screening_data_dir(env: Optional[Mapping[str, str]] = None) -> Path
     return DSA_SCREENING_DATA_DIR
 
 
-def _screening_hotspot_cache_path() -> Path:
-    if _env_text(get_screening_env().get("SCREENING_DATA_DIR")):
-        return _resolve_screening_data_dir() / "hotspots.json"
-    return DSA_SCREENING_HOTSPOT_CACHE_PATH
+def _screening_hotspot_cache_path(provider: str = "akshare") -> Path:
+    base_path = (
+        _resolve_screening_data_dir() / "hotspots.json"
+        if _env_text(get_screening_env().get("SCREENING_DATA_DIR"))
+        else DSA_SCREENING_HOTSPOT_CACHE_PATH
+    )
+    provider_text = re.sub(r"[^A-Za-z0-9_.-]+", "_", _env_text(provider) or "akshare").lower()
+    if provider_text in {"", "akshare"}:
+        return base_path
+    return base_path.with_name(f"{base_path.stem}.{provider_text}{base_path.suffix}")
 
 
 def _screening_hotspot_history_path() -> Path:
@@ -272,7 +279,7 @@ def _extract_nested_hotspot_leader_stocks(payload: Dict[str, Any]) -> List[Any]:
 
 
 def _load_screening_hotspot_cache(*, provider: str, top: int) -> Optional[Dict[str, Any]]:
-    cache_path = _screening_hotspot_cache_path()
+    cache_path = _screening_hotspot_cache_path(provider)
     try:
         raw = json.loads(cache_path.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -643,7 +650,7 @@ def _enrich_hotspot_rows_from_provider(rows: List[Any], provider: Any, *, top: i
 
 
 def _write_screening_hotspot_cache(payload: Dict[str, Any]) -> None:
-    cache_path = _screening_hotspot_cache_path()
+    cache_path = _screening_hotspot_cache_path(_env_text(payload.get("provider")) or "akshare")
     try:
         cache_path.parent.mkdir(parents=True, exist_ok=True)
         cached_at = _utc_now_iso()
@@ -1002,7 +1009,7 @@ class ScreeningService:
                 provider=provider_arg,
                 top=cache_top_count,
                 history_path=_screening_hotspot_history_path(),
-                fallback_cache_path=_screening_hotspot_cache_path(),
+                fallback_cache_path=_screening_hotspot_cache_path(provider_name),
             )
         except HTTPException:
             raise
@@ -1132,7 +1139,7 @@ class ScreeningService:
                 detail={"error": "screening_hotspot_topic_required", "message": "热点题材名称不能为空。"},
             )
         provider_name, provider_arg = _resolve_hotspot_provider(provider)
-        if not isinstance(provider_arg, DsaEastMoneyHotspotProvider):
+        if not isinstance(provider_arg, (DsaEastMoneyHotspotProvider, DsaUsSectorHotspotProvider)):
             provider_arg = DsaEastMoneyHotspotProvider()
         cached = None if refresh else _load_screening_hotspot_detail_cache(provider=provider_name, topic=topic_text)
         if cached is not None:
@@ -1146,25 +1153,29 @@ class ScreeningService:
                 get_hotspot_detail = screening_hotspot.get_hotspot_detail
             except Exception:
                 get_hotspot_detail = None
-            if callable(get_hotspot_detail) and type(provider_arg) is DsaEastMoneyHotspotProvider:
+            if callable(get_hotspot_detail) and type(provider_arg) in (
+                DsaEastMoneyHotspotProvider,
+                DsaUsSectorHotspotProvider,
+            ):
                 try:
                     detail = get_hotspot_detail(
                         topic_text,
                         provider=provider_arg,
                         top_stocks=30,
                         history_path=_screening_hotspot_history_path(),
-                        fallback_cache_path=_screening_hotspot_cache_path(),
+                        fallback_cache_path=_screening_hotspot_cache_path(provider_name),
                     )
                     normalized = _normalize_screening_hotspot_detail(
                         detail,
                         provider=provider_name,
                         requested_topic=topic_text,
                     )
-                    normalized = _merge_provider_hotspot_route_fallback(
-                        normalized,
-                        provider=provider_arg,
-                        topic=topic_text,
-                    )
+                    if type(provider_arg) is DsaEastMoneyHotspotProvider:
+                        normalized = _merge_provider_hotspot_route_fallback(
+                            normalized,
+                            provider=provider_arg,
+                            topic=topic_text,
+                        )
                 except Exception as exc:
                     hotspot_helper_error = f"{exc}"
                     logger.warning(
@@ -1174,7 +1185,7 @@ class ScreeningService:
                     )
             else:
                 normalized = provider_arg.hotspot_detail(topic_text)
-            if not normalized:
+            if not normalized and isinstance(provider_arg, DsaEastMoneyHotspotProvider):
                 normalized = provider_arg.hotspot_detail(topic_text)
         except Exception as exc:
             stale_cached = _load_screening_hotspot_detail_cache(
@@ -2041,6 +2052,8 @@ def _resolve_hotspot_provider(provider: str) -> Tuple[str, Any]:
     requested = (provider or "").strip()
     if requested.lower() == "akshare":
         return requested, DsaEastMoneyHotspotProvider()
+    if requested.lower() in {"us", "us_sectors"}:
+        return "us", DsaUsSectorHotspotProvider()
     if requested:
         return requested, requested
     configured = (get_screening_env().get("INDUSTRY_PROVIDER") or "").strip()
@@ -3887,30 +3900,30 @@ def _build_dsa_analysis_summary(
     price = _first_non_empty(quote.get("price"), candidate.get("price"))
     change_pct = _first_non_empty(quote.get("change_pct"), candidate.get("change_pct"))
     if price is not None:
-        text = f"DSA行情：现价 {price}"
+        text = f"DSA 시세: 현재가 {price}"
         if change_pct is not None:
-            text += f"，涨跌幅 {change_pct}%"
+            text += f", 등락률 {change_pct}%"
         parts.append(text)
 
     coverage = fundamentals.get("coverage") if isinstance(fundamentals, dict) else {}
     if isinstance(coverage, dict) and coverage:
         available_blocks = [key for key, value in coverage.items() if str(value).lower() in {"available", "partial"}]
         if available_blocks:
-            parts.append(f"DSA基本面覆盖：{', '.join(available_blocks[:4])}")
+            parts.append(f"DSA 펀더멘털 제공 항목: {', '.join(available_blocks[:4])}")
 
     news_results = news.get("results") if isinstance(news, dict) else []
     if isinstance(news_results, list) and news_results:
         titles = [str(item.get("title") or "").strip() for item in news_results if isinstance(item, dict)]
         titles = [title for title in titles if title]
         if titles:
-            parts.append(f"DSA新闻：{'；'.join(titles[:2])}")
+            parts.append(f"DSA 뉴스: {'；'.join(titles[:2])}")
 
     event_results = events.get("results") if isinstance(events, dict) else []
     if isinstance(event_results, list) and event_results:
         titles = [str(item.get("title") or "").strip() for item in event_results if isinstance(item, dict)]
         titles = [title for title in titles if title]
         if titles:
-            parts.append(f"DSA事件：{'；'.join(titles[:2])}")
+            parts.append(f"DSA 이벤트: {'；'.join(titles[:2])}")
 
     if not parts:
         return ""
@@ -4169,7 +4182,7 @@ def _attach_candidate_explanations(
         and math.isfinite(float(llm_score))
     ):
         add_selection(
-            "llm_ranking", "模型已参与排序（未提供入选理由）", "llm", "inferred",
+            "llm_ranking", "모델이 순위 산정에 참여했습니다 (선정 이유 미제공)", "llm", "inferred",
         )
 
     factors = candidate.get("factor_scores")
@@ -4188,7 +4201,7 @@ def _attach_candidate_explanations(
         )[:3]
         if top_factors:
             text = "、".join(f"{key} {value:.1f}" for key, value, _weight in top_factors)
-            add_selection("top_factors", f"核心因子：{text}", "screening", "observed")
+            add_selection("top_factors", f"핵심 요인: {text}", "screening", "observed")
 
     if isinstance(summaries, dict):
         for analyzer, value in summaries.items():
@@ -4215,7 +4228,7 @@ def _attach_candidate_explanations(
             analyzer_name = str(analyzer).strip() or "unknown"
             add_selection(
                 "post_analysis_score_delta",
-                f"{analyzer_name} 后分析已完成，评分调整 {delta:+g}（未提供摘要）",
+                f"{analyzer_name} 후속 분석 완료, 점수 조정 {delta:+g} (요약 미제공)",
                 f"post_analyzer:{analyzer_name}",
                 _post_analysis_summary_quality(candidate, analyzer_name),
                 value=float(delta),
@@ -4225,7 +4238,7 @@ def _attach_candidate_explanations(
         why_selected.append(
             _explanation_item(
                 "selection_outcome",
-                "已进入当前选股候选结果",
+                "현재 종목 선별 후보에 포함됨",
                 source="screening",
                 quality="observed",
             )
@@ -4245,7 +4258,7 @@ def _attach_candidate_explanations(
             why_now.append(
                 _explanation_item(
                     "news",
-                    f"消息：{_timing_evidence_text(news)}",
+                    f"뉴스: {_timing_evidence_text(news)}",
                     source=str(news.get("source")).strip(),
                     quality="observed",
                 )
@@ -4265,7 +4278,7 @@ def _attach_candidate_explanations(
             why_now.append(
                 _explanation_item(
                     "event",
-                    f"事件：{_timing_evidence_text(event)}",
+                    f"이벤트: {_timing_evidence_text(event)}",
                     source=str(event.get("source")).strip(),
                     quality="observed",
                 )
@@ -4280,7 +4293,7 @@ def _attach_candidate_explanations(
             why_now.append(
                 _explanation_item(
                     "quote_change_pct",
-                    f"涨跌幅：{change_pct:+.2f}%",
+                    f"등락률: {change_pct:+.2f}%",
                     source="realtime_quote",
                     quality="observed",
                     value=change_pct,
@@ -4292,7 +4305,7 @@ def _attach_candidate_explanations(
             why_now.append(
                 _explanation_item(
                     "quote_amount",
-                    f"成交额：{amount:.2f}",
+                    f"거래대금: {amount:.2f}",
                     source="realtime_quote",
                     quality="observed",
                     value=amount,
@@ -4306,7 +4319,7 @@ def _attach_candidate_explanations(
             why_now.append(
                 _explanation_item(
                     "llm_catalyst",
-                    f"模型催化判断：{'、'.join(catalyst_text)}",
+                    f"모델 촉매 판단: {'、'.join(catalyst_text)}",
                     source="llm",
                     quality="inferred",
                 )
@@ -4316,7 +4329,7 @@ def _attach_candidate_explanations(
         why_now.append(
             _explanation_item(
                 "awaiting_evidence",
-                "暂无带来源的价格、消息或事件证据",
+                "출처가 있는 가격, 뉴스 또는 이벤트 근거가 없습니다",
                 source="screening",
                 quality="unknown",
             )
@@ -4481,7 +4494,7 @@ def _build_candidate_reason(
             factor_text = "、".join(
                 f"{key} {value:.1f}" for key, value, _weight in top_factors
             )
-            parts.append(f"主要因子：{factor_text}")
+            parts.append(f"주요 요인: {factor_text}")
     reason = "；".join(parts)
     return (reason, "screening", "observed") if reason else ("", "", "")
 

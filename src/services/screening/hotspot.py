@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import math
 import os
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -22,6 +22,7 @@ from src.services.screening.industry import (
     _safe_text,
     load_board_heat_trends,
 )
+from src.services.screening.normalize import normalize_code
 from src.services.screening.source_guard import call_with_timeout, parse_source_timeout_seconds
 
 
@@ -944,8 +945,10 @@ def _load_scored_constituents(
         frame = _mapping_constituents_frame(provider, topic, source=source)
     if frame is None:
         return []
-    rows = [asdict(stock) for stock in _normalize_stock_rows(frame)]
-    stocks = assign_stock_roles(rows)
+    allow_ticker = bool(getattr(provider, "_hotspot_us_tickers", False))
+    # Pass stocks (not dicts) so the role pass does not re-normalize US tickers
+    # with the A-share normalizer.
+    stocks = assign_stock_roles(_normalize_stock_rows(frame, allow_ticker=allow_ticker))
     stock_source = f"{provider_label or 'provider'}.{source}_constituents"
     for stock in stocks:
         stock.source = stock.source or stock_source
@@ -954,12 +957,12 @@ def _load_scored_constituents(
     return stocks
 
 
-def _normalize_stock_rows(frame: pd.DataFrame) -> list[HotspotStock]:
+def _normalize_stock_rows(frame: pd.DataFrame, *, allow_ticker: bool = False) -> list[HotspotStock]:
     if frame is None or frame.empty:
         return []
     stocks: list[HotspotStock] = []
     for _, row in frame.iterrows():
-        code = _normalize_code(_row_value(row, ["code", "代码", "证券代码"]))
+        code = normalize_code(_row_value(row, ["code", "代码", "证券代码"]), allow_ticker=allow_ticker)
         if not code:
             continue
         change_pct = _safe_float(_row_value(row, ["change_pct", "涨跌幅", "涨幅"]))
@@ -975,7 +978,11 @@ def _normalize_stock_rows(frame: pd.DataFrame) -> list[HotspotStock]:
             turnover_rate=turnover_rate,
             volume_ratio=volume_ratio,
             net_inflow=net_inflow,
-            is_limit_up=_safe_bool(_row_value(row, ["is_limit_up", "涨停", "是否涨停"])) or (change_pct or 0) >= 9.8,
+            # A 9.8% move is an A-share limit-up, not a US one.
+            is_limit_up=(not allow_ticker) and (
+                _safe_bool(_row_value(row, ["is_limit_up", "涨停", "是否涨停"]))
+                or (change_pct or 0) >= 9.8
+            ),
             active_days=int(_safe_float(_row_value(row, ["active_days", "连续活跃", "活跃天数"])) or 0),
             evidence_count=int(_safe_float(_row_value(row, ["evidence_count", "证据数", "线索数"])) or 0),
         )
@@ -1263,7 +1270,8 @@ def _copy_hotspot_summary(summary: HotspotSummary) -> HotspotSummary:
 
 
 def _copy_hotspot_stock(stock: HotspotStock) -> HotspotStock:
-    return _coerce_hotspot_stock(asdict(stock))
+    # replace() keeps US tickers intact; _coerce_hotspot_stock() re-normalizes.
+    return replace(stock)
 
 
 def _leader_fallback_stocks(

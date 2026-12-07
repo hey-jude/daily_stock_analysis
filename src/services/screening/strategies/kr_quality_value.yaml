@@ -1,0 +1,65 @@
+# Korean large-cap value/quality strategy using the bundled stock-index universe.
+name: kr_quality_value
+display_name: 한국 가치 품질
+description: 내장된 한국 대형주 표본에서 가치·유동성·안정성을 살피는 후보 전략으로 전체 상장 종목을 포괄하지 않음
+version: "1.0"
+category: quality
+tags: [kr, value, quality, large_cap, limited_universe, snapshot_only]
+style:
+  risk_profile: balanced
+  holding_period: watchlist
+  execution_style: quality_value
+  market_regime: [range_bound, neutral]
+  capital_profile: high_liquidity
+  ui_badge: 가치 품질
+
+screening:
+  enabled: true
+  market_scope: [kr]
+  hard_filters:
+    exclude_st: false
+    amount_min: 2000000000
+    market_cap_min: 2000000000000
+    pe_ttm_min: 0
+    pe_ttm_max: 30
+    pb_min: 0
+    pb_max: 6
+    change_pct_min: -5.0
+    change_pct_max: 6.0
+    price_min: 1000
+    price_max: 2000000
+    volume_ratio_min: 0.4
+  tech_weight: 0.15
+  factor_weights:
+    value: 0.30
+    stability: 0.24
+    liquidity: 0.18
+    momentum: 0.10
+    activity: 0.08
+    reversal: 0.04
+    size: 0.06
+  scoring_profile:
+    momentum_chase_start_pct: 4.0
+    momentum_chase_penalty_slope: 16.0
+    activity_ideal_volume_ratio: 1.4
+    activity_ideal_turnover_rate: 2.5
+    stability_hot_change_pct: 5.0
+    stability_high_turnover_rate: 8.0
+    stability_high_volume_ratio: 4.0
+  risk_profile:
+    chase_change_pct: 6.0
+    abnormal_volume_ratio: 5.0
+    high_turnover_rate: 10.0
+    low_llm_confidence: 0.45
+  portfolio_profile:
+    max_same_bucket: 2
+    concentration_penalty: 3.5
+  scorecard_profile:
+    value_quality_value_min: 72.0
+    value_quality_stability_min: 68.0
+    value_quality_bonus: 2.8
+    volume_spike_ratio: 4.0
+  ranking_hints: |
+    내장 종목 인덱스의 한국 대형주 표본(현재 29개)을 대상으로 하며 전체 KRX 종목을 포괄하지 않습니다.
+    밸류에이션이 합리적이고 유동성과 가격 흐름이 안정적인 종목을 우선합니다. yfinance의 펀더멘털 누락 시 후보가 비거나 제외될 수 있습니다.
+  max_output: 5
